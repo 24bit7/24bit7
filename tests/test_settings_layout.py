@@ -122,19 +122,28 @@ def test_consensus_and_moderator_sit_under_the_configs(app, ui):
     s = ui.settings
     ui.pump(0.3)
     titles = heads(s._button_inner)
-    order = [t_ for t_ in titles if t_ in ("Sources", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift")]
-    assert order == ["Sources", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift"], order
+    order = [t_ for t_ in titles if t_ in ("Source", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift")]
+    assert order == ["Source", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift"], order
     selection = next(w for w in walk(s._button_inner) if isinstance(w, tk.Label) and w.cget("text") == "Playlist Selection")
     inner = s._button_inner
     block = next(w for w in ancestors(selection) if w.master is inner)   # the config box: a child of the page
     for title in ("Consensus", "Moderator"):
         label = next(w for w in walk(inner) if isinstance(w, tk.Label) and w.cget("text") == title)
         assert next(w for w in ancestors(label) if w.master is inner) is not block, f"{title} is outside the config box"
-    # two matching configs: each has its own, titled by kind
+    # two matching sources: still one Consensus and one Moderator, the playlist's (1 Dec 2026; one each, by kind, before)
     p = pick_button(ui, "Similar Tracks")
     s._config_add(p.button, "artists")
     ui.pump(0.5)
-    titles = heads(s._button_inner)
-    assert "Consensus for Track Matching" in titles and "Consensus for Artist Matching" in titles, titles
-    assert "Moderator for Track Matching" in titles and "Moderator for Artist Matching" in titles
+    titles = [w.cget("text") for w in walk(s._button_inner)   # those on show: the other source's are built out of sight
+              if isinstance(w, tk.Label) and str(w.cget("font")) == "S24.heading" and w.winfo_ismapped()]
+    assert titles.count("Consensus") == 1 and titles.count("Moderator") == 1, titles
+    assert not [t_ for t_ in titles if t_.startswith(("Consensus for", "Moderator for"))], titles
+    # set on the playlist, it reaches both sources
+    import buttons
+    first = s._button_pages[0]
+    first.vars["INNER_CIRCLE_TRACKS"].set(True)
+    first.save()
+    ui.pump(0.3)
+    b = buttons.get(p.button["id"])
+    assert b["settings"]["INNER_CIRCLE_TRACKS"] == "1" and b["configs"][0]["settings"]["INNER_CIRCLE_ARTISTS"] == "1"
     assert not ui.errors, ui.errors[0]

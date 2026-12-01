@@ -1,7 +1,7 @@
 """
-Each config is a box (Ben, 2 Nov 2026): a bordered frame with its header, Sources across in one row,
-Must agree on its own row and Playlist Selection. Filters were at the end of each box, each config's own,
-until 1 Dec 2026: a playlist's library filters are one list for all its sources, in one strip under the boxes.
+A playlist's sources (configs, in the code). Each was a bordered box headed "Config n" from 2 Nov 2026, with its
+own Filters at the end. Since 1 Dec 2026 a playlist is a stack of sources: two or more are tabs named by source,
+one has no tabs and no box, and the library filters are one list for all of them, in one strip under the tabs.
 """
 
 import tkinter as tk
@@ -11,7 +11,7 @@ from test_gui import ui  # noqa: F401  (the GUI fixture)
 from test_settings_buttons import pick_button, walk, labels
 
 
-def test_each_config_is_a_bordered_box_with_sources_across_and_the_playlist_has_one_filters_strip(app, ui):
+def test_each_source_is_a_tab_with_its_sources_across_and_the_playlist_has_one_filters_strip(app, ui):
     import buttons
     import filters
     from tabs import PALETTE
@@ -22,11 +22,17 @@ def test_each_config_is_a_bordered_box_with_sources_across_and_the_playlist_has_
     ui.pump(0.3)
     assert sorted(s._button_filter_rows) == [0], "one Filters strip for the playlist, whatever its configs"
     strip = s._button_filter_rows[0]
-    boxes = [w for w in walk(s._button_inner) if isinstance(w, tk.Frame) and int(w.cget("highlightthickness")) >= 1
-             and str(w.cget("highlightbackground")) == PALETTE["button_fg"] and w.winfo_manager() == "grid"
-             and w.master is s._button_inner]
-    assert len(boxes) == 2, "a bordered box per config"
-    assert strip.winfo_rooty() > max(b.winfo_rooty() + b.winfo_height() for b in boxes) - 2, "under the configs' boxes"
+    pane = s._source_pane
+    assert pane is not None and len(pane.pages()) == 2, "a tab per source"
+    assert [tab.cget("text").split(" \u00b7 ")[-1] for tab in pane._tabs] == ["Artist's Top Tracks", "Artist Matching"], \
+        "named by source, and by kind where the stack mixes kinds"
+    assert pane.index() == 0 and pane.pages()[0].winfo_manager() and not pane.pages()[1].winfo_manager(), "one showing"
+    assert strip.winfo_rooty() > pane.winfo_rooty() + pane.winfo_height() - 2, "under the tabs"
+    pane.select(1)
+    ui.pump(0.2)
+    assert s._source_at[s._button_id] == 1, "the tab last shown is remembered"
+    pane.select(0)
+    ui.pump(0.2)
     assert not [w for w in walk(strip) if isinstance(w, ttk.Checkbutton)], "on the Main Filter: no ticks"
     strip.use_main.set("No")   # filters of its own, which start as the Main Filter's
     strip.choice.event_generate("<<ComboboxSelected>>")

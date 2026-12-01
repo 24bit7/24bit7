@@ -112,6 +112,10 @@ SOURCE_NAMES = [("ai", "AI"), ("deezer", "Deezer"),
 # Artist Matching's own list: Deezer Radio (1 Dec 2026) gives songs, not artists, so it's offered there alone,
 # and it's ticked by itself: ticking it unticks the others, and ticking another unticks it (one source a config)
 SIMILAR_SOURCE_NAMES = sorted(SOURCE_NAMES + [(engine.DEEZER_RADIO, engine.DEEZER_RADIO_NAME)], key=lambda s: s[1].lower())
+MOST_SOURCES = 5   # a playlist's stack of sources: five tabs fit the page, and each is another round of asking
+SOURCE_KEY = {"artists": "SIMILAR_SOURCES", "tracks": "SIMILAR_TRACK_SOURCES", "top": "TOP_TRACK_SOURCES"}
+ADD_SOURCE_NOTE = N_("Another source finds tracks its own way. Each source has a tab, they're shuffled together, "
+                     "and nothing plays twice.")
 # YouTube suggests artists only, so it isn't offered as a top-track source
 TOP_SOURCE_NAMES = [s for s in SOURCE_NAMES if s[0] != "youtube"]
 # Sources that can suggest tracks like a track
@@ -604,6 +608,7 @@ def section(parent, title, help_text=None, row=None, title_fg=None, fold=None):
         help_mark(head, help_text).pack(side="left", padx=(6, 0))
     box = tk.Frame(outer, padx=14, pady=10)
     box.pack(fill="both", expand=True)
+    box.head = head   # for a link at the right of the bar (a source's + Add Source, 1 Dec 2026)
     if row is None:
         row = parent.grid_size()[1]
     outer.grid(row=row, column=0, sticky="ew", pady=(0, 14))
@@ -2056,10 +2061,19 @@ class SettingsTab(tk.Frame):
         cfgs = buttons.configs(button)
         mix = buttons.tidy_mix(button.get("mix"), len(cfgs))
         base_env = dict(read_env())
-        self._matching_configs = sum(1 for c in cfgs if c["kind"] in ("artists", "tracks"))   # past one, Consensus is titled by kind
+        self._matching_configs = 0   # one Consensus and one Moderator for the playlist (1 Dec 2026; one a config, by kind, before)
         pages = []
+        self._source_at = getattr(self, "_source_at", {})   # playlist id -> the tab last shown
+        pane = self._source_pane = None
+        if len(cfgs) > 1:   # a stack of sources: a tab each, named by source (1 Dec 2026; a box per config before)
+            pane = self._source_pane = TabbedPane(inner, font=("Segoe UI", 10, "bold"), pad=(14, 5), box=True)
+            pane.grid(row=inner.grid_size()[1], column=0, sticky="ew", pady=(0, 12))
+            inner.grid_columnconfigure(0, weight=1)
+        names = self._source_names(cfgs, base_env)
         for n, cfg in enumerate(cfgs):
-            block = self._config_block(inner, button, n, cfg)
+            block = self._config_block(inner, button, n, cfg, pane)
+            if pane is not None:
+                pane.add(block, text=t(names[n]))
             env = dict(base_env)
             env.update(cfg["settings"])
             p = ProfilePage("button", None, env, {}, lambda *_: None)
@@ -2068,10 +2082,17 @@ class SettingsTab(tk.Frame):
             p.save = lambda *_, p=p: self._save_button_page(p)
             pages.append((p, block))
         self._button_page, self._button_pages = (pages[0][0] if pages else None), [p for p, _ in pages]
-        self._add_config_row(inner, button)
-        if not pages:   # a blank slate: the row above is all there is until a config is added
+        if not pages:   # a blank slate: + Add Source is all there is until it has one
+            self._add_config_row(inner, button)
             self._refresh_key_marks()
             return
+        if pane is not None:
+            if len(cfgs) < MOST_SOURCES:
+                self._add_source_link = pane.add_action(t("+ Add Source"), lambda: self._source_add(button))
+                Tooltip(self._add_source_link, t(ADD_SOURCE_NOTE))
+            pane.select(min(self._source_at.get(button["id"], 0), len(cfgs) - 1))
+            pane.bind("<<NotebookTabChanged>>",
+                      lambda e, bid=button["id"], pane=pane: self._source_at.__setitem__(bid, pane.index()))
         if len(cfgs) > 1:
             self._mix_section(inner, button, cfgs, mix)
         # the sections for the whole playlist sit under the configs, in a fixed order whichever config fills them
@@ -2088,14 +2109,22 @@ class SettingsTab(tk.Frame):
         resyncs = []
         for n, (p, block) in enumerate(pages):
             kind = cfgs[n]["kind"]
-            if kind != "vibe":   # an AI Playlist's tracks come from the AI, so it has no sources to pick
+            if kind != "vibe":
                 self._fill_sources(block, p, kind, where_=places)
                 resyncs.append(p.resync)
+            else:   # an AI Playlist's tracks come from the AI, so its Source is said, not picked
+                box = section(block, t("Source"))
+                row = self._line(box, self._source_bar(p, box), t("Source"), pady=(0, 0))
+                tk.Label(row, text="AI", fg=PALETTE["ai_purple"], font=LABEL_FONT).pack(side="left")
+                tk.Label(row, text=t("An AI Playlist comes from the AI alone."), fg=PALETTE["help_fg"],
+                         font=HELP_FONT).pack(side="left", padx=(10, 0))
             if len(cfgs) == 1:
                 self._fill_playlist(block, p, kind, where_=places)
-            else:   # the first config's whole-playlist sections, bar Drift and Non-stop, which follow the Mix
-                parts = {"Playlist Selection"} | ({"Deep Cuts", "Hidden Tracks", "If All Else Fails", "Run After Building"}
+            else:   # the whole-playlist sections from the first source that has each; Drift and Non-stop follow the Mix
+                parts = {"Playlist Selection"} | ({"Hidden Tracks", "If All Else Fails", "Run After Building"}
                                                   if n == 0 else set())
+                if buttons.stack_owner(cfgs, "DEEP_CUTS_{G}") == n:
+                    parts.add("Deep Cuts")
                 if n == mix["drift_from"]:
                     parts.add("Drift")
                 if n == mix["continue_as"]:
@@ -2360,62 +2389,71 @@ class SettingsTab(tk.Frame):
         except tk.TclError:
             pass
 
-    def _config_block(self, inner, button, n, cfg):
-        """A config's block: "Config n · Kind" (click to fold it away), Remove on the second and later. Returns its body."""
-        edge = PALETTE["button_fg"]
-        block = tk.Frame(inner, highlightthickness=1, highlightbackground=edge, highlightcolor=edge)   # a box per config
-        block.grid(row=inner.grid_size()[1], column=0, sticky="ew", pady=(0, 10))
-        inner.grid_columnconfigure(0, weight=1)   # so a narrow page shrinks the box and its rows wrap, rather than overflowing
-        block.grid_columnconfigure(0, weight=1)
-        tint = tabs.mix_colour(inner, edge, inner.cget("bg"), 0.12)
-        head = tk.Frame(block, bg=tint, padx=8, pady=4)
-        head.grid(row=0, column=0, sticky="ew")
-        body = tk.Frame(block, padx=8, pady=6)
-        body.grid(row=1, column=0, sticky="ew")
-        body.grid_columnconfigure(0, weight=1)
-        kind = cfg["kind"]
-        arrow = tk.Label(head, text="\u25be", font=HEADING_FONT, fg=PALETTE["section_fg"], cursor="hand2", bg=tint)
-        arrow.pack(side="left", padx=(0, 6))
-        title = tk.Label(head, text=t("Config {n}", n=n + 1), font=HEADING_FONT, fg=PALETTE["section_fg"], cursor="hand2", bg=tint)
-        title.pack(side="left")
-        tk.Label(head, text="\u00b7", fg=PALETTE["help_fg"], bg=tint).pack(side="left", padx=8)
-        if n == 0 and button.get("standard"):   # a standard playlist is its kind; the others can change theirs
-            tk.Label(head, text=t(buttons.KIND_LABELS[kind]), font=HEADING_FONT, bg=tint,
-                     fg=PALETTE["ai_purple"] if kind == "vibe" else PALETTE["section_fg"]).pack(side="left")
+    def _config_block(self, inner, button, n, cfg, pane=None):
+        """
+        A source's block (a config, in the code): on a tab of `pane` when the playlist is a stack of sources, else
+        straight on the page, since one source needs no tabs and no box (1 Dec 2026; a bordered box headed
+        "Config n" before). Returns its body, where the Source and Playlist Selection sections are built.
+        """
+        if pane is not None:
+            body = tk.Frame(pane, padx=8, pady=8)
         else:
-            labels = [t(label) for label in buttons.KIND_LABELS.values()]
-            kind_var = tk.StringVar(value=t(buttons.KIND_LABELS[kind]))
-            kind_cb = TCombobox(head, textvariable=kind_var, values=labels, state="readonly",
-                                width=max(len(label) for label in labels) + 2)
-            kind_cb.pack(side="left")
-            Tooltip(kind_cb, t("What this config does. Changing it starts the config again from the standard "
-                               "playlist of that kind."))
-
-            def kind_chosen(_e=None):
-                kind_cb.selection_clear()
-                chosen = next((k for k, label in buttons.KIND_LABELS.items() if t(label) == kind_var.get()), kind)
-                if chosen != kind:
-                    self._config_set_kind(button, n, chosen)
-            kind_cb.bind("<<ComboboxSelected>>", kind_chosen)
-            self._kind_boxes = getattr(self, "_kind_boxes", [])
-            self._kind_boxes.append(kind_cb)
-        shown = {"open": True}
-
-        def toggle(_e=None):
-            shown["open"] = not shown["open"]
-            if shown["open"]:
-                body.grid()
-            else:
-                body.grid_remove()
-            arrow.config(text="\u25be" if shown["open"] else "\u25b8")
-        for w in (arrow, title):
-            w.bind("<Button-1>", toggle)
-        if n > 0 or not button.get("standard"):   # a standard playlist keeps its own config
-            remove = tk.Label(head, text=t("Remove"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=tint)
-            remove.pack(side="right")
-            remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
-            Tooltip(remove, t("Takes this config off the playlist. Its settings go with it."))
+            body = tk.Frame(inner)
+            body.grid(row=inner.grid_size()[1], column=0, sticky="ew")
+            inner.grid_columnconfigure(0, weight=1)
+        body.grid_columnconfigure(0, weight=1)
         return body
+
+    def _source_bar(self, p, box):
+        """
+        The top of a source's Source section: at the right of the section's bar, Remove This Source (a stack) or
+        + Add Source (one source); then the Kind row. Returns the row the source itself goes on.
+        """
+        button, n, kind = p.button, p.config_index, p.config_kind
+        cfgs = buttons.configs(button)
+        head = box.head
+        bg, fg = head.cget("bg"), PALETTE.get("head_fg") or PALETTE["section_fg"]
+        if len(cfgs) > 1:
+            if n > 0 or not button.get("standard"):   # a standard playlist keeps its own first source
+                remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
+                remove.pack(side="right", padx=(0, 10))
+                remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
+                Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
+                p.remove_source = remove
+        elif len(cfgs) < MOST_SOURCES:
+            add = tk.Label(head, text=t("+ Add Source"), fg=fg, font=LABEL_FONT, cursor="hand2", bg=bg)
+            add.pack(side="right", padx=(0, 10))
+            add.bind("<Button-1>", lambda e: self._source_add(button))
+            Tooltip(add, t(ADD_SOURCE_NOTE))
+            p.add_source = add
+            if not button.get("standard"):   # a made playlist's one source can go, leaving a blank slate
+                remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
+                remove.pack(side="right", padx=(0, 14))
+                remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
+                Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
+                p.remove_source = remove
+        row = self._line(box, 0, t("Kind"), pady=(0, 6))
+        if n == 0 and button.get("standard"):   # a standard playlist is its kind; the others can change theirs
+            tk.Label(row, text=t(buttons.KIND_LABELS[kind]),
+                     fg=PALETTE["ai_purple"] if kind == "vibe" else PALETTE["text"]).pack(side="left")
+            return 1
+        labels = [t(label) for label in buttons.KIND_LABELS.values()]
+        kind_var = tk.StringVar(value=t(buttons.KIND_LABELS[kind]))
+        kind_cb = TCombobox(row, textvariable=kind_var, values=labels, state="readonly",
+                            width=max(len(label) for label in labels) + 2)
+        kind_cb.pack(side="left")
+        Tooltip(kind_cb, t("What this source does. Changing it starts the source again from the standard "
+                           "playlist of that kind."))
+
+        def kind_chosen(_e=None):
+            kind_cb.selection_clear()
+            chosen = next((k for k, label in buttons.KIND_LABELS.items() if t(label) == kind_var.get()), kind)
+            if chosen != kind:
+                self._config_set_kind(button, n, chosen)
+        kind_cb.bind("<<ComboboxSelected>>", kind_chosen)
+        self._kind_boxes = getattr(self, "_kind_boxes", [])
+        self._kind_boxes.append(kind_cb)
+        return 1
 
     def _config_set_kind(self, button, n, kind):
         buttons.set_config_kind(button["id"], n, kind)
@@ -2425,31 +2463,71 @@ class SettingsTab(tk.Frame):
 
     def _config_remove(self, button, n):
         cfg = buttons.configs(button)[n]
-        if not messagebox.askyesno(t("Remove Config"),
-                                   t("Remove config {n} ({kind}) from {name}?", n=n + 1,
+        if not messagebox.askyesno(t("Remove Source"),
+                                   t("Remove this source ({kind}) from {name}?",
                                      kind=t(buttons.KIND_LABELS[cfg["kind"]]), name=button["name"]), parent=self):
             return
         buttons.remove_config(button["id"], n)
+        self._source_at = getattr(self, "_source_at", {})
+        self._source_at[button["id"]] = max(0, n - 1)
         self._buttons = buttons.buttons_only()
         self._button_fill_page()
         self._buttons_changed()
 
     def _add_config_row(self, inner, button):
-        """+ Add Another Config (+ Add a Config on a blank slate): a menu of the four kinds; the new config starts from the standard playlist of its kind."""
+        """+ Add Source on a blank slate: a menu of the four kinds; the source starts from the standard playlist of its kind."""
         row = tk.Frame(inner)
         row.grid(row=inner.grid_size()[1], column=0, sticky="w", pady=(0, 14))
-        empty = not buttons.configs(button)
-        add = ttk.Button(row, text=t("+ Add a Config") if empty else t("+ Add Another Config"), command=lambda: menu.tk_popup(
+        add = ttk.Button(row, text=t("+ Add Source"), command=lambda: menu.tk_popup(
             add.winfo_rootx(), add.winfo_rooty() + add.winfo_height()))
         add.pack(side="left")
         menu = tk.Menu(row, tearoff=0)
         for kind, label in buttons.KIND_LABELS.items():
             menu.add_command(label=t(label), command=lambda k=kind: self._config_add(button, k))
         Tooltip(add, t("What this playlist builds: Artist Matching, Track Matching, Artist's Top Tracks or an AI "
-                       "Playlist, starting from the standard playlist of that kind.") if empty else
-                t("A second config finds tracks its own way (Artist Matching under Artist's Top Tracks, say), "
-                  "and the Mix section that appears says how they come together."))
+                       "Playlist, starting from the standard playlist of that kind."))
         self._config_menu = menu
+
+    def _source_add(self, button):
+        """+ Add Source: another source of the Kind of the one showing, on a tab of its own, which opens."""
+        cfgs = buttons.configs(button)
+        if not cfgs or len(cfgs) >= MOST_SOURCES:
+            return
+        self._source_at = getattr(self, "_source_at", {})
+        showing = min(self._source_at.get(button["id"], 0), len(cfgs) - 1)
+        self._source_at[button["id"]] = len(cfgs)
+        self._config_add(button, cfgs[showing]["kind"])
+
+    def _source_names(self, cfgs, env):
+        """
+        What each source's tab is called: its source ("Deezer Radio"), Several Sources when more than one is
+        ticked, or AI Playlist; with its kind where the stack mixes kinds ("ListenBrainz · Track Matching"),
+        and a number on a name that comes again.
+        """
+        display = dict(SIMILAR_SOURCE_NAMES)
+        mixed = len({c["kind"] for c in cfgs}) > 1
+        out, seen = [], {}
+        for c in cfgs:
+            if c["kind"] == "vibe":
+                name = t("AI Playlist")
+            else:
+                key = SOURCE_KEY[c["kind"]]
+                codes = [x.strip().lower() for x in (c["settings"].get(key) or env.get(key) or "").split(",") if x.strip()]
+                name = display.get(codes[0], codes[0]) if len(codes) == 1 else t("Several Sources")
+                if mixed:
+                    name = f"{name} \u00b7 {t(buttons.KIND_LABELS[c['kind']])}"
+            seen[name] = seen.get(name, 0) + 1
+            out.append(name if seen[name] == 1 else f"{name} {seen[name]}")
+        return out
+
+    def _retitle_sources(self):
+        """A source's ticks changed: its tab follows."""
+        pane = getattr(self, "_source_pane", None)
+        button = buttons.get(self._button_id) if self._button_id else None
+        if pane is None or button is None or not pane.winfo_exists():
+            return
+        for page, name in zip(pane.pages(), self._source_names(buttons.configs(button), dict(read_env()))):
+            pane.rename(page, name)
 
     def _config_add(self, button, kind):
         buttons.add_config(button["id"], kind)
@@ -2460,7 +2538,7 @@ class SettingsTab(tk.Frame):
     def _mix_section(self, inner, button, cfgs, mix):
         """Mix: how two or more configs come together, which config Drift runs from and which Non-stop carries on as."""
         box = section(inner, t("Mix"), tour.note_for("Mix"))
-        names = [t("Config {n} \u00b7 {kind}", n=i + 1, kind=t(buttons.KIND_LABELS[c["kind"]])) for i, c in enumerate(cfgs)]
+        names = self._source_names(cfgs, dict(read_env()))   # as their tabs read
         # 1 Dec 2026: Combine and Pattern went with Artist + Guests. A playlist is a stack of sources, shuffled.
         tk.Label(box, text=t("The sources are shuffled together, and nothing plays twice."), fg=PALETTE["help_fg"],
                  font=HELP_FONT, anchor="w").grid(row=0, column=0, columnspan=6, sticky="w")
@@ -2664,6 +2742,7 @@ class SettingsTab(tk.Frame):
                 write_env(env)
             except Exception as e:
                 messagebox.showerror(t("Save failed"), str(e), parent=self)
+        self._retitle_sources()
         self._buttons_changed()
 
     # --- the Devices page --------------------------------------------------------------------
@@ -4475,6 +4554,20 @@ class SettingsTab(tk.Frame):
         p.moderator_boxes = []
         pages = {kind: tab}   # an AI Playlist's tracks come from the AI, so it has no Sources page
         p.lb_cbs = []
+        void = tk.Frame(tab)   # never gridded: a filter another source of the stack owns is built out of sight here
+
+        def place_of(title, switch, group):
+            """
+            Where a whole-playlist section of this source goes: its place under the tabs when this source is the
+            one the family belongs to (the first that has it, buttons.stack_owner), else out of sight, where its
+            values stay whole and its save is left alone.
+            """
+            if not where_:
+                return pages[group]
+            if radio or p.button is None:
+                return where_[title]
+            owner = buttons.stack_owner(buttons.configs(p.button), switch)
+            return where_[title] if owner in (None, getattr(p, "config_index", 0)) else void
 
         def similar_changed():
             ticks = p.vars["SIMILAR_SOURCES"]
@@ -4497,8 +4590,9 @@ class SettingsTab(tk.Frame):
 
         # --- Similar Artists ---
         if kind == "artists":
-            box = section(pages["artists"], t("Sources"), tour.note_for("Sources"))
-            r = self._source_ticks(p, box, 0, "SIMILAR_SOURCES", SOURCE_NAMES if radio else SIMILAR_SOURCE_NAMES,
+            box = section(pages["artists"], t("Sources") if radio else t("Source"), tour.note_for("Sources"))
+            r = self._source_ticks(p, box, 0 if radio else self._source_bar(p, box), "SIMILAR_SOURCES",
+                                   SOURCE_NAMES if radio else SIMILAR_SOURCE_NAMES,
                                    "lastfm", similar_changed, "similar",
                                    lb_key="LISTENBRAINZ_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history; leans toward well-known artists.\n"
@@ -4518,13 +4612,13 @@ class SettingsTab(tk.Frame):
                            "playlist with fewer wildcards, but less chance of discovering something new. "
                            "Tip: try single sources on their own before blending.")).pack(side="left", padx=(8, 0))
             if not radio:   # Radio's rounds are a consensus already
-                self._inner_circle_section(p, where_["Consensus"] if where_ else pages["artists"], "artists")
-            self._moderator_section(p, where_["Moderator"] if where_ else pages["artists"], "artists")
+                self._inner_circle_section(p, place_of("Consensus", "INNER_CIRCLE_{G}", "artists"), "artists")
+            self._moderator_section(p, place_of("Moderator", "AI_MODERATOR_{G}", "artists"), "artists")
 
         # --- Similar Tracks: its own sources and agreement ---
         if kind == "tracks":
-            box = section(pages["tracks"], t("Sources"), tour.note_for("Sources"))
-            r = self._source_ticks(p, box, 0, "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
+            box = section(pages["tracks"], t("Source"), tour.note_for("Sources"))
+            r = self._source_ticks(p, box, self._source_bar(p, box), "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
                                    tracks_changed, "similar", lb_key="LISTENBRAINZ_TRACK_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history.\n"
                                             "recent: roughly the last six months; older songs may find fewer matches."))
@@ -4538,13 +4632,13 @@ class SettingsTab(tk.Frame):
             help_mark(row, t("How many sources must agree on a track before it's used. If too few agreed tracks "
                            "are in your library, the agreement is relaxed a step at a time, and the log says so.")
                       ).pack(side="left", padx=(8, 0))
-            self._inner_circle_section(p, where_["Consensus"] if where_ else pages["tracks"], "tracks")
-            self._moderator_section(p, where_["Moderator"] if where_ else pages["tracks"], "tracks")
+            self._inner_circle_section(p, place_of("Consensus", "INNER_CIRCLE_{G}", "tracks"), "tracks")
+            self._moderator_section(p, place_of("Moderator", "AI_MODERATOR_{G}", "tracks"), "tracks")
 
         # --- Artist's Top Tracks ---
         if kind == "top":
-            box = section(pages["top"], t("Sources"), tour.note_for("Sources"))
-            self._source_ticks(p, box, 0, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "lastfm", p.save, "top")
+            box = section(pages["top"], t("Source"), tour.note_for("Sources"))
+            self._source_ticks(p, box, self._source_bar(p, box), "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "lastfm", p.save, "top")
 
         p.resync = lambda: (sync_agreement(p, "SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "agree_cb", 5),
                             sync_agreement(p, "SIMILAR_TRACK_SOURCES", "SIMILAR_TRACK_MIN_AGREEMENT",

@@ -60,7 +60,7 @@ SHOTS = [
     ("discover_missing_artists", ["Discover"], ["artists_gui.py", "discover_stats.py", "tabs.py"], "missing_artists"),
     # Settings > Buttons: a button of your own with a filter and a shortcut, the standard Similar Artists'
     # Playlist page with its columns, an AI Playlist's page, the Edit Filters window, and the Kitchen zone
-    ("settings_buttons", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"], "button:Artist + Guests:Sources"),
+    ("settings_buttons", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"], "button:Friday Rock:Sources"),
     ("settings_buttons_playlist", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"],
      "button:Similar Artists:Playlist"),
     ("settings_buttons_ai_playlist", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"],
@@ -262,6 +262,7 @@ Done: 30 tracks queued in Kitchen, 62 not in library, 14 s."""
 # The demo console's lines in German (--lang de), as 24bit7 writes them; a line not here stays as it is
 DEMO_GERMAN = {
     "Kitchen Tracks": "Küchen-Titel", "Stereo only": "Nur Stereo",   # the demo button and filter
+    "Friday Rock": "Freitags-Rock",   # the demo stack of three sources
     "Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per artist)":
         "Titel-Abgleich: The Beatles - Here Comes The Sun  (Ziel 30, höchstens 2 pro Künstler)",
     "Last.fm: 50 similar tracks": "Last.fm: 50 ähnliche Titel",
@@ -503,6 +504,14 @@ def start_demo(gui, temp):
     buttons.set_settings(kitchen["id"], dict(kitchen["settings"], AI_MODERATOR_TRACKS="balanced", SIMILAR_TRACK_COUNT="20"))
     buttons.set_filters(kitchen["id"], [stereo["id"]])
     buttons.set_shortcut(kitchen["id"], "Ctrl+Alt+2")
+    # a stack of three sources (1 Dec 2026): Deezer, Deezer Radio and ListenBrainz, thirty, twenty and ten tracks
+    friday = buttons.add(in_language("Friday Rock"), "artists")
+    buttons.set_settings(friday["id"], dict(friday["settings"], SIMILAR_SOURCES="deezer", SIMILAR_ARTIST_TRACK_COUNT="30"))
+    for source, count in (("deezer_radio", "20"), ("listenbrainz", "10")):
+        made = buttons.add_config(friday["id"], "artists")
+        buttons.set_config_settings(friday["id"], len(made["configs"]),
+                                    dict(made["configs"][-1]["settings"], SIMILAR_SOURCES=source,
+                                         SIMILAR_ARTIST_TRACK_COUNT=count))
     items = buttons.load()   # the Kitchen Echo's own playlist: off the Play tab, in the Devices box (1.30)
     copied = buttons.standard("tracks")
     for b in items:

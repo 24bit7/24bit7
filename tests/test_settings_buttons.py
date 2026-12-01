@@ -86,9 +86,10 @@ def test_playlists_tab_replaces_sources_playlist_and_filters(app, ui):
     assert s._button_id == s._buttons[0]["id"] and s._button_page.button["name"] == "Similar Artists"
     assert not [w for w in walk(s._button_right) if hasattr(w, "_tabs")], "one page, no inner tabs"
     texts = labels(s._button_inner)
-    assert "Config 1" in texts and "Artist Matching" in texts and "Sources" in texts and "Playlist Selection" in texts, texts[:12]
+    assert "Source" in texts and "Kind" in texts and "Artist Matching" in texts and "Playlist Selection" in texts, texts[:12]
+    assert "Config 1" not in texts and "+ Add Source" in texts, "one source: no box, no tabs, and a way to add another"
     pick_button(ui, "AI Playlist")
-    assert "Sources" not in labels(s._button_inner), "an AI Playlist has no sources to pick"
+    assert "An AI Playlist comes from the AI alone." in labels(s._button_inner), "an AI Playlist has no sources to pick"
     assert not ui.errors, ui.errors[0]
 
 
@@ -193,13 +194,12 @@ def test_inner_circle_sits_on_a_matching_page_and_its_dials_keep_in_step(app, ui
     assert not ui.errors, ui.errors[0]
 
 
-def test_the_config_heading_changes_the_kind_except_on_a_standard_playlist(app, ui):
+def test_the_kind_row_changes_the_kind_except_on_a_standard_playlist(app, ui):
     import buttons
     p = pick_button(ui, "Similar Artists")
     page = inner_page(ui, "Sources")
-    assert not getattr(ui.settings, "_kind_boxes", []) or not any(
-        cb.winfo_exists() and str(cb.master.master.master) == str(page) for cb in ui.settings._kind_boxes), \
-        "a standard playlist's own kind is a label"
+    assert not [cb for cb in getattr(ui.settings, "_kind_boxes", []) if cb.winfo_exists()] \
+        and "Artist Matching" in labels(page), "a standard playlist's own kind is a label"
     p = pick_button(ui, "Artist + Guests")
     ui.pump(0.3)
     boxes = [cb for cb in ui.settings._kind_boxes if cb.winfo_exists()]
@@ -213,20 +213,31 @@ def test_the_config_heading_changes_the_kind_except_on_a_standard_playlist(app, 
     assert not ui.errors, ui.errors[0]
 
 
-def test_a_second_config_has_its_own_block_and_the_mix_section_appears(app, ui):
+def test_a_second_source_has_its_own_tab_and_the_mix_section_appears(app, ui):
     import buttons
     from tkinter import messagebox
     p = pick_button(ui, "Similar Tracks")
     page = inner_page(ui, "Sources")
     texts = shown_labels(page)
-    assert "Config 1" in texts and "Mix" not in texts and "Config 2" not in texts
+    assert "Source" in texts and "Mix" not in texts and ui.settings._source_pane is None, "one source: no tabs"
     drift_labels, nonstop_labels = texts.count("Drift"), texts.count("Non-stop")
     s = ui.settings
     s._config_add(p.button, "artists")
     ui.pump(0.5)
     page = inner_page(ui, "Sources")
     texts = shown_labels(page)
-    assert "Config 2" in texts and "Mix" in texts and "Drift from" in texts and "Continue as" in texts
+    pane = s._source_pane
+    assert pane is not None and len(pane.pages()) == 2, "a tab per source"
+    names = [tab.cget("text") for tab in pane._tabs]
+    assert all("Track Matching" in names[0] and "Artist Matching" in names[1] for _ in [0]), names
+    assert "Mix" in texts and "Drift from" in texts and "Continue as" in texts
+    assert not hasattr(s._button_pages[0], "add_source") and s._add_source_link.cget("text") == "+ Add Source",         "the link moves from the Source bar to the end of the tabs"
+    assert "Remove This Source" not in texts, "a standard playlist keeps its own first source"
+    pane.select(1)
+    ui.pump(0.2)
+    assert "Remove This Source" in shown_labels(inner_page(ui, "Sources")), "the one added can go"
+    pane.select(0)
+    ui.pump(0.2)
     assert "Combine" not in texts and "Pattern" not in texts, "a stack of sources is shuffled (1 Dec 2026)"
     assert "The sources are shuffled together, and nothing plays twice." in texts
     assert texts.count("Drift") == drift_labels and texts.count("Non-stop") == nonstop_labels, "the whole-playlist sections show once"
@@ -315,7 +326,7 @@ def test_deep_cuts_switch_on_every_button_and_the_standard_one_reaches_env(app, 
     page = inner_page(ui, "Playlist")
     assert len(switch(page)) == 1, "a button of your own has its own switch"
     pick_button(ui, "Artist + Guests")
-    assert not switch(inner_page(ui, "Playlist")), "Artist's Top Tracks has no Deep Cuts"
+    assert len(switch(inner_page(ui, "Playlist"))) == 1,         "Artist's Top Tracks has no Deep Cuts, so they're its Artist Matching source's (1 Dec 2026: none before)"
     assert not ui.errors, ui.errors[0]
 
 

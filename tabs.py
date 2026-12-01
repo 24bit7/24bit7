@@ -399,6 +399,7 @@ class TabbedPane(tk.Frame):
         self._pad = (self._px(pad[0]), self._px(pad[1]))
         self._line = self._px(LINE_WIDTH)
         self._tabs, self._pages, self._current = [], [], None
+        self._action = None   # a link at the end of the strip that isn't a tab ("+ Add Source")
 
         self._strip = tk.Frame(self, bg=self.cget("bg"))
         self._strip.pack(fill="x", padx=(self._px(indent), 0), pady=(self._px(8), 0) if strip else 0)
@@ -434,6 +435,9 @@ class TabbedPane(tk.Frame):
         edge.pack(side="left", anchor="s", padx=(0, self._px(TAB_GAP)))
         label.bind("<Button-1>", lambda e, p=page: self.select(p))
         edge.bind("<Configure>", lambda e: self._place_gap(), add="+")   # re-placed once Windows sizes it
+        if self._action is not None:   # the link stays last
+            self._action.pack_forget()
+            self._action.pack(side="left", anchor="s")
         self._tabs.append(label)
         self._pages.append(page)
         if self._current is None:
@@ -474,6 +478,24 @@ class TabbedPane(tk.Frame):
                 self._evening = None
                 self.even_out()
             self._evening = self.after_idle(run)
+
+    def add_action(self, text, command):
+        """A link at the end of the tab strip that isn't a tab: it runs command ('+ Add Source', 1 Dec 2026)."""
+        if self._action is not None:
+            self._action.destroy()
+        self._action = tk.Label(self._strip, text=text, font=self._font, fg=PALETTE["button_fg"], bd=0,
+                                bg=self._strip.cget("bg"), cursor="hand2", padx=self._pad[0], pady=self._pad[1])
+        self._action.pack(side="left", anchor="s")
+        self._action.bind("<Button-1>", lambda e: command())
+        return self._action
+
+    def pages(self):
+        """The pages, in tab order."""
+        return list(self._pages)
+
+    def index(self):
+        """Which tab is showing, counting from nought."""
+        return self._pages.index(self._current) if self._current in self._pages else 0
 
     def remove(self, page, keep=False):
         """Takes a page and its tab away (Settings drops a device's tab when it goes). keep: the page itself is
@@ -2077,3 +2099,111 @@ def hits_button(parent, variable, command=None):
     """Select From Hits as a click-through: Off, ↓ and ↕ (engine.HITS_MODES), variable holding off, down or both."""
     return ClickThrough(parent, "Select From Hits", variable, ["off", "down", "both"], command=command,
                         plain=("off",), labels=HITS_LABELS, lit={"down": PALETTE["go"], "both": PALETTE["go"]})
+
+
+class ChoiceList:
+    """
+    A pop-up list under a widget (1 Dec 2026), for a playlist's Source and + Add Filter: each choice is a name
+    with a line under it saying what it is. A choice that can't be made is grey, and its line says why, in
+    amber, as the no-AI-key notes do. Opened by ChoiceList(owner, items, on_pick); closes on a pick, Escape, a
+    click anywhere else, or when its owner goes.
+      items: [(code, name, line, how)], how being "" (a choice), "off" (greyed, can't be picked), "ai" (magenta:
+      it uses AI credits) or "rule" (a choice with a rule above it, set apart from the rest).
+      chosen: the code of the one in use, shown in the accent colour.
+    rows is {code: its frame} and pick(code) picks one, as a click does (a greyed one does nothing).
+    """
+
+    def __init__(self, owner, items, on_pick, chosen=None, width=360):
+        self.owner, self.on_pick, self.items = owner, on_pick, list(items)
+        self.rows, self._off = {}, {code for code, _n, _l, how in items if how == "off"}
+        bg, fg, muted = PALETTE["field_bg"], PALETTE["text"], PALETTE["help_fg"]
+        hover = mix_colour(owner, PALETTE["button_fg"], bg, 0.22)
+        top = owner.winfo_toplevel()
+        pop = self.pop = tk.Toplevel(top)
+        pop.withdraw()
+        pop.overrideredirect(True)
+        pop.configure(bg=PALETTE["button_fg"], padx=1, pady=1)
+        inner = tk.Frame(pop, bg=bg)
+        inner.pack(fill="both", expand=True)
+        try:
+            scale = max(1.0, owner.winfo_fpixels("1i") / 96.0)
+        except tk.TclError:
+            scale = 1.0
+        wrap = int(width * scale)
+        for code, name, line, how in self.items:
+            if how == "rule":
+                tk.Frame(inner, height=1, bg=PALETTE["line"]).pack(fill="x", padx=6, pady=(4, 4))
+            off = how == "off"
+            row = tk.Frame(inner, bg=bg, cursor="" if off else "hand2")
+            row.pack(fill="x", padx=3, pady=1)
+            name_fg = muted if off else PALETTE["ai_purple"] if how == "ai" else PALETTE["button_fg"] if code == chosen else fg
+            head = tk.Label(row, text=name, font=("Segoe UI", 10, "bold"), fg=name_fg, bg=bg, anchor="w")
+            head.pack(fill="x", padx=8, pady=(4, 0))
+            note = tk.Label(row, text=line, font=("Segoe UI", 9), fg=PALETTE["amber"] if off else muted,
+                            bg=bg, anchor="w", justify="left", wraplength=wrap)
+            note.pack(fill="x", padx=8, pady=(0, 4))
+            row.code, row.name_label, row.line_label, row.off = code, head, note, off
+            self.rows[code] = row
+            if off:
+                continue
+            for w in (row, head, note):
+                w.bind("<Enter>", lambda e, r=row: self._light(r, hover))
+                w.bind("<Leave>", lambda e, r=row: self._light(r, bg))
+                w.bind("<ButtonRelease-1>", lambda e, c=code: self.pick(c))
+        pop.update_idletasks()
+        w = max(pop.winfo_reqwidth(), owner.winfo_width(), wrap + int(24 * scale))
+        h = pop.winfo_reqheight()
+        x, y = owner.winfo_rootx(), owner.winfo_rooty() + owner.winfo_height() + 2
+        if y + h > pop.winfo_screenheight() - 8:   # no room below: above the owner
+            y = max(4, owner.winfo_rooty() - h - 2)
+        x = max(4, min(x, pop.winfo_screenwidth() - w - 8))
+        pop.geometry(f"{w}x{h}+{x}+{y}")
+        pop.deiconify()
+        pop.lift()
+        self._top = top
+        self._outside = top.bind("<Button-1>", self._clicked_elsewhere, add="+")
+        self._escape = top.bind("<Escape>", lambda e: self.close(), add="+")
+        pop.bind("<Escape>", lambda e: self.close())
+        owner.bind("<Destroy>", lambda e: self.close(), add="+")
+
+    @staticmethod
+    def _light(row, colour):
+        try:
+            for w in (row, row.name_label, row.line_label):
+                w.configure(bg=colour)
+        except tk.TclError:
+            pass
+
+    @property
+    def open(self):
+        return self.pop is not None
+
+    def _clicked_elsewhere(self, event):
+        if self.pop is None:
+            return
+        try:
+            inside = str(event.widget).startswith(str(self.pop))
+        except tk.TclError:
+            inside = False
+        if not inside and event.widget is not self.owner:
+            self.close()
+
+    def pick(self, code):
+        if code in self._off or code not in self.rows:
+            return
+        self.close()
+        self.on_pick(code)
+
+    def close(self):
+        pop, self.pop = self.pop, None
+        if pop is None:
+            return
+        for sequence, funcid in (("<Button-1>", self._outside), ("<Escape>", self._escape)):
+            try:
+                self._top.unbind(sequence, funcid)
+            except tk.TclError:
+                pass
+        try:
+            pop.destroy()
+        except tk.TclError:
+            pass

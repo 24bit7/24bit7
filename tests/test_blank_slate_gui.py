@@ -1,7 +1,7 @@
 """
 A blank slate on screen (1 Nov 2026): on the Play tab it sits in grey with a note that always shows,
-and pressing it writes one console line and opens its page. Its page has no Config 1, only + Add a
-Config; the first config added becomes Config 1, and Remove on a made playlist's Config 1 is allowed.
+and pressing it writes one console line and opens its page. Its page has no source, only + Add
+Source; the first one added is its own, and Remove This Source on a made playlist's one source is allowed.
 """
 
 from test_gui import ui  # noqa: F401  (the GUI fixture)
@@ -38,13 +38,13 @@ def test_a_blank_slates_page_adds_its_first_config_and_can_lose_it_again(app, ui
     s.show_playlist(new["id"])
     ui.pump(0.5)
     assert "No config yet: add one below." in shown_labels(s._button_right)
-    assert "Config 1" not in labels(s._button_inner) and s._button_page is None
+    assert "Kind" not in labels(s._button_inner) and s._button_page is None
     s._config_add(buttons.get(new["id"]), "tracks")
     ui.pump(0.5)
     texts = [t_ for child in s._button_inner.winfo_children()[1:] for t_ in labels(child)]   # the page below its header
-    assert "Config 1" in texts and "Track Matching" not in texts, "the kind sits in the heading's dropdown, not a label"
+    assert "Kind" in texts and "Track Matching" not in texts, "the kind sits in the Kind row's dropdown, not a label"
     assert s._button_page is not None and s._button_page.config_kind == "tracks"
-    assert "Remove" in texts, "a made playlist's Config 1 can be removed"
+    assert "Remove This Source" in texts, "a made playlist's one source can be removed"
     monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
     s._config_remove(buttons.get(new["id"]), 0)
     ui.pump(0.5)
@@ -53,6 +53,6 @@ def test_a_blank_slates_page_adds_its_first_config_and_can_lose_it_again(app, ui
     s.show_playlist(std["id"])
     ui.pump(0.5)
     first_block = s._button_inner.winfo_children()[1]   # after the header
-    assert "Config 1" in shown_labels(first_block), "the standard playlist's page is up"
-    assert "Remove" not in shown_labels(first_block), "a standard playlist keeps its own config"
+    assert "Kind" in shown_labels(first_block), "the standard playlist's page is up"
+    assert "Remove This Source" not in shown_labels(first_block), "a standard playlist keeps its own source"
     assert not ui.errors, ui.errors[0]
