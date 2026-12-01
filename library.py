@@ -242,6 +242,22 @@ def _title_forms(title):
 
 NO_YEAR = 9999   # a copy with no year sorts after the dated ones
 
+# The artist's own name in front of a title (Ben, 1 Dec 2026). Deezer files classical and film music the way the
+# classical labels do, composer first: "Einaudi: Berlin Song", "Richter: Written on the Sky". His first Deezer
+# Radio build (Ludovico Einaudi) called six songs he owns not in the library, and Deezer's top tracks come back
+# the same way. Only when the title isn't found as given, and only when every word before the colon is a word
+# of the artist's name: "Mari Samuelsen - Einaudi: Una Mattina" names a composer who isn't the artist, and stays.
+_NAME_PREFIX = re.compile(r"^\s*([^:]{2,40}):\s+(\S.*)$")
+
+
+def _drop_name_prefix(artist, title):
+    """'Einaudi: Berlin Song' by Ludovico Einaudi -> 'Berlin Song'. None when the title has no such prefix."""
+    m = _NAME_PREFIX.match(title or "")
+    if not m:
+        return None
+    front, name = norm(m.group(1)).split(), norm(artist).split()
+    return m.group(2) if front and all(w in name for w in front) else None
+
 
 def _year(row):
     m = re.match(r"\s*(\d{4})", str(row.get("Date (year)") or ""))
@@ -730,7 +746,8 @@ def find_track_key(artist, title):
         if matches:
             engine.debug(f"Matched on band name: {artist} - {title} (as {matches[0][1]})")
     if not matches:
-        return None
+        plain = _drop_name_prefix(artist, title)   # "Einaudi: Berlin Song": the artist's own name in front
+        return find_track_key(artist, plain) if plain else None
     if len(matches) == 1:
         return matches[0][2]
     return sorted(matches, key=lambda e: _best_copy_first(e, norm(e[1]), asked))[0][2]
