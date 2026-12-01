@@ -36,31 +36,6 @@ def test_title_in_menu_on_a_child_and_the_preview_shows_the_parents_menu(app, ui
     assert not ui.errors, ui.errors[0]
 
 
-def test_the_pill_switches_mode_and_simple_asks_when_it_turns_things_off(app, ui, monkeypatch):
-    import buttons
-    import mode
-    from tkinter import messagebox
-    pick_button(ui, "Similar Artists")
-    s = ui.settings
-    assert mode.current() == "advanced" and list(s._mode_labels) == ["simple", "advanced"]
-    asked = []
-    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: asked.append(a[1]) or False)
-    artists = buttons.standard("artists")
-    buttons.set_settings(artists["id"], dict(artists["settings"], DRIFT_ARTISTS="1", DEEP_CUTS_ARTISTS="spaced"))
-    s._set_mode("simple")
-    ui.pump(0.2)
-    assert len(asked) == 1 and asked[0].startswith("Simple turns off ") and "Drift" in asked[0] and "Deep Cuts" in asked[0]
-    assert mode.current() == "advanced", "a no leaves it"
-    monkeypatch.setattr(messagebox, "askyesno", lambda *a, **k: True)
-    s._set_mode("simple")
-    ui.pump(0.4)
-    assert mode.current() == "simple"
-    assert s._mode_labels["simple"].cget("bg") != s._mode_labels["advanced"].cget("bg"), "the chosen half is filled"
-    s._set_mode("advanced")
-    ui.pump(0.4)
-    assert mode.current() == "advanced"
-    assert not ui.errors, ui.errors[0]
-
 
 def test_shortcut_is_a_section_below_the_configs_and_a_new_page_opens_on_the_name_box(app, ui):
     import buttons

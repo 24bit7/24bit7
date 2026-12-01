@@ -98,14 +98,6 @@ def test_a_device_phrase_cant_copy_radio(app):
     assert b["id"] not in [x["id"] for x in buttons.for_voice()]
 
 
-def test_simple_and_advanced_count_radios_moderator(app):
-    import mode
-    buttons, b = made_radio(app)
-    assert mode.uses_advanced(buttons.get(b["id"])) == []
-    buttons.set_settings(b["id"], {"AI_MODERATOR_ARTISTS": "balanced"})
-    assert mode.uses_advanced(buttons.get(b["id"])) == ["Moderator"]
-    assert not mode.needs_advanced(buttons.get(b["id"]))
-
 
 def test_a_build_reads_its_own_settings_and_lane(app, radio):
     play_counts(app, EVERYONE)

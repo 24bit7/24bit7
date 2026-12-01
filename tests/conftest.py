@@ -129,7 +129,10 @@ def app(tmp_path, monkeypatch):
     buttons_mod = importlib.import_module("buttons")
     arrange_shipped = buttons_mod.arrange_shipped
     monkeypatch.setattr(buttons_mod, "arrange_shipped", lambda items: items)
-    importlib.import_module("mode").set_current("advanced")   # the fake world runs Advanced: its tests set every section
+    # Artist + Guests is no longer shipped (1 Dec 2026), but the fake world still makes it: its tests were written
+    # against it as the playlist with two sources. tests/test_shipped_layout.py and test_retired.py cover the real list.
+    retired = set(buttons_mod.RETIRED)
+    monkeypatch.setattr(buttons_mod, "RETIRED", set())
     saved_playlists = importlib.import_module("saved_playlists")
     # The fake world plays a playlist asked for by voice as saved, which its tests were written against (many
     # write part of a row and take the rest from the default). A fresh install shuffles since 10 Nov 2026: the
@@ -147,7 +150,7 @@ def app(tmp_path, monkeypatch):
 
     ns = SimpleNamespace(folder=folder, env=env, set_env=set_env, engine=engine, library=library, voice=voice,
                          saved_playlists=saved_playlists, jriver=jriver, web=web, ai=ai, yt=yt, printed=printed, opened=opened,
-                         Lines=Lines, arrange_shipped=arrange_shipped, voice_default_row=voice_default_row)
+                         Lines=Lines, arrange_shipped=arrange_shipped, voice_default_row=voice_default_row, retired=retired)
     yield ns
     try:
         voice.stop()

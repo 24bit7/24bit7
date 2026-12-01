@@ -31,8 +31,6 @@ def made_radio():
 
 def test_radio_page_shows_its_own_sections(app, ui):
     import hotkeys
-    import mode
-    mode.set_current("advanced")
     made_radio()
     pick_button(ui, "Radio")
     s = ui.settings
@@ -49,8 +47,6 @@ def test_radio_page_shows_its_own_sections(app, ui):
 
 def test_what_the_page_sets_is_saved_on_radio(app, ui):
     import buttons
-    import mode
-    mode.set_current("advanced")
     made = made_radio()
     p = pick_button(ui, "Radio")
     p.vars["TRACKS_PER_ARTIST_POOL"].set("8")
@@ -106,20 +102,6 @@ def test_filters_tick_onto_radio(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
-def test_simple_keeps_station_stations_sources_selection_and_filters(app, ui):
-    import mode
-    mode.set_current("simple")
-    made_radio()
-    pick_button(ui, "Radio")
-    texts = texts_of(ui.settings)
-    for here in ("Station", "Stations", "Sources", "Playlist Selection", "Filters"):
-        assert here in texts, here
-    for gone in ("Moderator", "Deep Cuts", "Shortcut") + NOT_RADIO:
-        assert gone not in texts, gone
-    mode.set_current("advanced")
-    assert not ui.errors, ui.errors[0]
-
-
 @pytest.fixture
 def lowered(app, monkeypatch):
     import radio
@@ -132,8 +114,6 @@ def lowered(app, monkeypatch):
 
 def test_a_change_on_one_radios_page_changes_every_radio(app, ui):
     import buttons
-    import mode
-    mode.set_current("advanced")
     first = made_radio()
     second = made_radio()
     p = pick_button(ui, "Radio 2")

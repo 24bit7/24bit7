@@ -178,12 +178,9 @@ def state_text():
             engine.debug(f"Console Query: part of the settings couldn't be read: {e}")
 
     def mode_lines():
-        import mode
         import overrides
-        lines = [f"Mode: {'Simple' if mode.is_simple() else 'Advanced'}"]
-        lines.append("More Options row: open, its switches beat every playlist's own: " + overrides.summary()
-                     if overrides.active() else "More Options row: closed (each playlist's own settings apply)")
-        return lines
+        return ["More Options row: open, its switches beat every playlist's own: " + overrides.summary()
+                if overrides.active() else "More Options row: closed (each playlist's own settings apply)"]
 
     def filter_lines():
         import filters

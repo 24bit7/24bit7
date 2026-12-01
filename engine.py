@@ -9154,13 +9154,6 @@ class TempoMatch:
     def __init__(self, group, seed_keys, report=print):
         self.mode, self.report, self.seed = MATCH_TEMPO.get(group, "off"), report, None
         self.off_tempo, self.untagged = set(), set()
-        if self.mode == "strict":
-            try:
-                import mode as app_mode   # Simple is a mode: Strict builds as Prefer there
-                if app_mode.is_simple():
-                    self.mode = "prefer"
-            except Exception:
-                pass
         _tempo_here.match = None
         if self.mode == "off" or output_streaming():
             self.mode = "off"

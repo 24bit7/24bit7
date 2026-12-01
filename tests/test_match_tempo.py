@@ -95,16 +95,6 @@ def test_a_silly_bpm_counts_as_untagged(app):
     assert app.engine.library_bpm(seed_key) is None
 
 
-def test_simple_builds_strict_as_prefer(app, monkeypatch):
-    import mode
-    tag_bpms(app)
-    monkeypatch.setattr(mode, "is_simple", lambda: True)
-    app.set_env(MATCH_TEMPO_ARTISTS="strict")
-    app.engine.load_settings()
-    tempo = app.engine.TempoMatch("artists", [app.jriver.key_of(*SEED)], app.Lines())
-    assert tempo.mode == "prefer"
-    tempo.done()
-
 
 def test_youtube_output_leaves_it_off(app, monkeypatch):
     tag_bpms(app)
@@ -113,4 +103,3 @@ def test_youtube_output_leaves_it_off(app, monkeypatch):
     monkeypatch.setattr(app.engine, "output_streaming", lambda: "YouTube")
     tempo = app.engine.TempoMatch("artists", [app.jriver.key_of(*SEED)], app.Lines())
     assert not tempo.on and app.engine.current_tempo() is None
-

@@ -58,7 +58,7 @@ def test_the_settings_builds_use_go_with_the_question(app, monkeypatch):
     buttons.save(items)
     _system, user = ask(app, monkeypatch)
     assert "Settings as builds use them:" in user and ".env (defaults and app-wide settings):" in user
-    assert "Mode: Advanced" in user and "More Options row: closed" in user
+    assert "Mode: " not in user and "More Options row: closed" in user, "no Simple or Advanced to report (1 Dec 2026)"
     assert f"- {similar['name']} (playlist, a button" in user
     assert "Config 1, Artist Matching, every setting:" in user and f"{key}=17" in user
     assert "Filters (Settings > Filters):" in user and "Skipped Tracks: off, in the Main Filter" in user
@@ -89,7 +89,7 @@ def test_a_part_that_cant_be_read_leaves_the_others(app, monkeypatch):
     import radio
     monkeypatch.setattr(radio, "analysis", lambda: 1 / 0)
     text = console_query.state_text()
-    assert "Mode: " in text and "Playlists:" in text and "Radio" not in text.split("Playlists:")[0]
+    assert "More Options row" in text and "Playlists:" in text and "Radio" not in text.split("Playlists:")[0]
 
 
 def test_the_main_model_is_asked_with_thinking_off(app, monkeypatch):

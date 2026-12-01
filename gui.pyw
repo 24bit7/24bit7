@@ -52,7 +52,6 @@ import playmix
 import embellish
 import radio
 import overrides
-import mode
 import profiles
 from ai_dialog import AIPlaylistDialog
 import buildlog
@@ -1823,7 +1822,7 @@ class PlayTab(tk.Frame):
         for b in self._radio_buttons():
             if getattr(b, "_radio_note", None) is not None:
                 b._radio_note.text = text
-            if not self.running and not getattr(b, "_needs_advanced", False):
+            if not self.running:
                 b.config(state="disabled" if text else "normal")
 
     def on_radio(self, button, lane_id=None):
@@ -2374,7 +2373,7 @@ class PlayTab(tk.Frame):
             return
         lists = self._seed_is_playlists()
         for b in getattr(self, "play_buttons", []):
-            if not getattr(b, "_needs_advanced", False) and getattr(b, "_kind", None) != buttons.RADIO:
+            if getattr(b, "_kind", None) != buttons.RADIO:
                 b.config(state="disabled" if lists else "normal")
         if getattr(self, "play_buttons", None):
             self._sync_ai_button()
@@ -2600,10 +2599,6 @@ class PlayTab(tk.Frame):
                            arrow_command=(lambda bt=button: self._open_radio(bt)) if is_radio
                            else (lambda bt=button: self._open_children(bt)))
             b._name, b._kind, b._button = button["name"], face["kind"], button
-            if mode.is_simple() and mode.needs_advanced(face):   # two configs, or Consensus: not itself in Simple
-                b.config(state="disabled")
-                b._needs_advanced = True
-                Tooltip(b, t("Needs Advanced: switch to Advanced under Settings > Playlist Settings to build it."), wrap=wrap)
             for w in (b, b._label):
                 w.bind("<Button-3>", lambda e, bt=button: self._button_menu(e, bt))
                 w.bind("<ButtonPress-1>", lambda e, fb=b: self._drag_start(e, fb), add="+")
@@ -2691,11 +2686,10 @@ class PlayTab(tk.Frame):
         teal = self._seed_teal()   # rows Seed applies to read in the Seed colour, as the buttons do
         for playlist, text, is_default in buttons.menu_rows(parent):
             seeded = teal and buttons.follows_seed(playlist)
-            needs = mode.is_simple() and mode.needs_advanced(playlist)
-            colour = (PALETTE["help_fg"] if needs else PALETTE["ai_purple"] if playlist["kind"] == "vibe"
+            colour = (PALETTE["ai_purple"] if playlist["kind"] == "vibe"
                       else self.seed_colour if seeded else fg)
             row = tabs.PickRow(inner, text, fg=colour, bg=bg, fit=True,
-                               tag=t("Needs Advanced") if needs else t("default") if is_default else "",
+                               tag=t("default") if is_default else "",
                                edge=self.seed_colour if seeded else None)   # the hover outline matches the text
             row.configure(cursor="hand2")
             row.pack(fill="x", padx=3, pady=1)

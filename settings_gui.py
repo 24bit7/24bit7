@@ -31,7 +31,6 @@ import devices
 import ai_usage
 import i18n
 import tabs
-import mode
 import radio
 import tour
 from tabs import TabbedPane, PALETTE, FlatButton, TCombobox, NamePrompt, PromptWindow, PickRow
@@ -1182,7 +1181,8 @@ class AddPlaylistPrompt(PromptWindow):
     def __init__(self, parent):
         self._existing = [b for b in buttons.load() if not b.get("device")]   # a device's own aren't buttons
         self._templates = [(kind, t(label), t(TEMPLATE_NOTES[kind])) for kind, label in buttons.KIND_LABELS.items()]
-        self._templates += [(r["key"], t(r["name"]), t(TEMPLATE_NOTES[r["key"]])) for r in buttons.READY_MADE]
+        self._templates += [(r["key"], t(r["name"]), t(TEMPLATE_NOTES[r["key"]])) for r in buttons.READY_MADE
+                            if r["key"] not in buttons.RETIRED]
         self._tab = "existing"
         super().__init__(parent, t("Add a Playlist"))
         self._describe()   # the OK button exists now: Add or Create Copy for the first pick
@@ -1799,8 +1799,7 @@ class SettingsTab(tk.Frame):
                           font=HELP_FONT, tag_font="S24.small", chosen=on, indent=indent if parent is not None else 0,   # no tick: everything here is on the Play tab
                           fold=("closed" if b["id"] in self._folded else "open") if is_parent else None,
                           on_fold=lambda bt=b: self._fold(bt["id"]),
-                          tag=t("Needs Advanced") if mode.is_simple() and mode.needs_advanced(b)
-                          else t("default") if parent is not None and parent.get("default") == b["id"] else "",
+                          tag=t("default") if parent is not None and parent.get("default") == b["id"] else "",
                           fit=True)   # as wide as its name needs, not Tk's ten centimetres: the page gets the rest
             row.configure(cursor="hand2")
             row.pack(fill="x", padx=3, pady=1)
@@ -2037,30 +2036,11 @@ class SettingsTab(tk.Frame):
             self._preview_frame, self._preview = None, None
         self._preview_button = button
         self._draw_preview()
-        controls = tk.Frame(head)   # top right: A- A+ and Simple | Advanced, Take a Tour under Advanced (Ben, 3 Nov 2026)
+        controls = tk.Frame(head)   # top right: A- A+ (Simple | Advanced and Take a Tour sat here until 1 Dec 2026)
         controls.grid(row=0, column=2, rowspan=2, sticky="ne")
         top = tk.Frame(controls)
         top.pack(anchor="e")
         self._size_buttons(top)
-        # Simple / Advanced, one setting for the listener (mode.py)
-        pill = tk.Frame(top, highlightthickness=1, highlightbackground=PALETTE["button_fg"], highlightcolor=PALETTE["button_fg"])
-        pill.pack(side="left")
-        if mode.current() == "advanced":   # Take a Tour: a dashed box under the pill, beside the Preview (tour.py)
-            self._tour_box(controls)
-        self._mode_labels = {}
-        current = mode.current()
-        for key, text, note in (("simple", N_("Simple"), N_("Simple: one config with its Sources, Playlist Selection and "
-                                                                "Filters. The advanced sections are off for every playlist.")),
-                                ("advanced", N_("Advanced"), N_("Advanced: every section, open when it's on and closed when "
-                                                                    "it's off. Take a Tour walks through them."))):
-            on = key == current
-            lab = tk.Label(pill, text=t(text), font=("Segoe UI", 9, "bold"), padx=12, pady=3, cursor="hand2",
-                           bg=PALETTE["button_fg"] if on else pill.cget("bg"),
-                           fg=PALETTE.get("window_bg", "#ffffff") if on else PALETTE["button_fg"])
-            lab.pack(side="left")
-            lab.bind("<Button-1>", lambda e, k=key: self._set_mode(k))
-            Tooltip(lab, t(note))
-            self._mode_labels[key] = lab
         for old in [c for c in self.hotkey_vars if hotkeys.is_button(c)]:   # the page before this one's box
             del self.hotkey_vars[old], self.hotkey_notes[old]
         if self._device_linked:   # Copy Settings From ticked: the playlist it copies is set up on its own page
@@ -2068,16 +2048,13 @@ class SettingsTab(tk.Frame):
             self._button_page, self._button_pages = None, []
             self._refresh_key_marks()
             return
-        simple = mode.is_simple()   # Simple: the first config alone, with Sources, Playlist Selection and Filters (2 Nov 2026)
         if buttons.is_radio(button):   # its own page: no configs (Ben, 6 Nov 2026)
-            self._radio_page(inner, button, simple)
+            self._radio_page(inner, button)
             tabs.use_fonts(right)
             self._refresh_key_marks()
             return
         cfgs = buttons.configs(button)
         mix = buttons.tidy_mix(button.get("mix"), len(cfgs))
-        if simple:
-            cfgs = cfgs[:1]
         base_env = dict(read_env())
         self._matching_configs = sum(1 for c in cfgs if c["kind"] in ("artists", "tracks"))   # past one, Consensus is titled by kind
         pages = []
@@ -2091,8 +2068,7 @@ class SettingsTab(tk.Frame):
             p.save = lambda *_, p=p: self._save_button_page(p)
             pages.append((p, block))
         self._button_page, self._button_pages = (pages[0][0] if pages else None), [p for p, _ in pages]
-        if not simple or not pages:
-            self._add_config_row(inner, button)
+        self._add_config_row(inner, button)
         if not pages:   # a blank slate: the row above is all there is until a config is added
             self._refresh_key_marks()
             return
@@ -2107,7 +2083,7 @@ class SettingsTab(tk.Frame):
             places[title] = tk.Frame(whole)
             places[title].grid(row=len(places), column=0, sticky="ew")
             places[title].grid_columnconfigure(0, weight=1)
-        if button["kind"] != "vibe" and hotkeys.AVAILABLE and not simple:   # an AI Playlist needs a theme typed, so no key can run it
+        if button["kind"] != "vibe" and hotkeys.AVAILABLE:   # an AI Playlist needs a theme typed, so no key can run it
             self._shortcut_section(places["Shortcut"], button)
         resyncs = []
         for n, (p, block) in enumerate(pages):
@@ -2115,9 +2091,7 @@ class SettingsTab(tk.Frame):
             if kind != "vibe":   # an AI Playlist's tracks come from the AI, so it has no sources to pick
                 self._fill_sources(block, p, kind, where_=places)
                 resyncs.append(p.resync)
-            if simple:
-                self._fill_playlist(block, p, kind, parts={"Playlist Selection"}, where_=places)
-            elif len(cfgs) == 1:
+            if len(cfgs) == 1:
                 self._fill_playlist(block, p, kind, where_=places)
             else:   # the first config's whole-playlist sections, bar Drift and Non-stop, which follow the Mix
                 parts = {"Playlist Selection"} | ({"Deep Cuts", "Hidden Tracks", "If All Else Fails", "Run After Building"}
@@ -2151,7 +2125,7 @@ class SettingsTab(tk.Frame):
         body.grid_columnconfigure(0, weight=1)
         return body
 
-    def _radio_page(self, inner, button, simple):
+    def _radio_page(self, inner, button):
         """
         Radio's page (Ben, 6 Nov 2026; shared settings and stations, 7 Nov 2026). This Button: the station it
         plays and its Shortcut, the only things that differ between Radio buttons. All Radio Buttons: Stations
@@ -2163,7 +2137,7 @@ class SettingsTab(tk.Frame):
         self._matching_configs = 0
         mine = self._radio_block(inner, t("This Button"))
         self._radio_station_section(mine, button)
-        if hotkeys.AVAILABLE and not simple:
+        if hotkeys.AVAILABLE:
             self._shortcut_section(mine, button)
         shared = self._radio_block(inner, t("All Radio Buttons"),
                                    t("Shared by every Radio button: a change here changes them all."))
@@ -2184,7 +2158,7 @@ class SettingsTab(tk.Frame):
             places[title].grid_columnconfigure(0, weight=1)
         self._fill_sources(shared, p, "artists", where_=places, radio=True)
         sources_resync = p.resync
-        self._fill_playlist(shared, p, buttons.RADIO, parts={"Playlist Selection"} | (set() if simple else {"Deep Cuts"}),
+        self._fill_playlist(shared, p, buttons.RADIO, parts={"Playlist Selection", "Deep Cuts"},
                             where_=places)
         playlist_resync = p.resync
         self._config_filters(shared, button, 0)
@@ -2997,37 +2971,6 @@ class SettingsTab(tk.Frame):
             self._preview_rows.append(text)
         self._preview = canvas
 
-    def _tour_box(self, parent):
-        """The Take a Tour box under the Simple / Advanced pill, at the right: a dashed frame round the words."""
-        px = lambda n: scaled(parent, n)
-        text = t("Take a Tour")
-        font = ("Segoe UI", 9, "bold")
-        width = tkfont.Font(parent, font).measure(text) + px(28)
-        box = tk.Canvas(parent, width=width, height=px(26), highlightthickness=0, bd=0, bg=parent.cget("bg"), cursor="hand2")
-        box.pack(anchor="e", pady=(8, 0))
-        box.create_rectangle(px(1), px(1), width - px(2), px(24), outline=PALETTE["button_fg"], dash=(4, 3))
-        box.create_text(width // 2, px(13), text=text, fill=PALETTE["button_fg"], font=font)
-        box.bind("<Button-1>", lambda e: self._start_tour())
-        Tooltip(box, t("A walk through the advanced sections, one at a time, on Artist + Guests: the playlist that "
-                       "blends two matching rules."))
-        self._tour_button = box
-
-    def _start_tour(self):
-        """Opens Artist + Guests (or the nearest thing to it) and starts the tour over its page."""
-        if getattr(self, "_tour", None) is not None and self._tour.running:
-            self._tour.close()
-        items = buttons.buttons_only()
-        names = {"Artist + Guests", t("Artist + Guests")}
-        target = (next((b for b in items if b["name"] in names and len(buttons.configs(b)) > 1), None)
-                  or next((b for b in items if len(buttons.configs(b)) > 1), None)
-                  or buttons.get(self._button_id))
-        if target is None:
-            return
-        if target["id"] != self._button_id or self._button_right is not self._list_right:
-            self.show_playlist(target["id"])   # the tour runs on Playlist Settings, even from a device's page
-        self.update_idletasks()
-        self._tour = tour.Tour(self._button_inner, on_close=lambda: setattr(self, "_tour", None))
-
     def _size_buttons(self, parent):
         """A- and A+ before the pill: the text size of every Settings screen, one setting for the listener (3 Nov 2026)."""
         frame = tk.Frame(parent)
@@ -3054,22 +2997,6 @@ class SettingsTab(tk.Frame):
         self._devices_refresh()
         self._button_fill_page()
         tabs.use_fonts(self)
-
-    def _set_mode(self, key):
-        """The Simple / Advanced pill: Simple asks first when it turns things off (mode.py)."""
-        if key == mode.current():
-            return
-        if key == mode.SIMPLE:
-            counts = mode.turns_off()
-            if counts and not messagebox.askyesno(
-                    t("Simple"), t("Simple turns off {summary}. Switch back to Advanced and they return as they were.",
-                                   summary=mode.summary_of(counts)), parent=self):
-                return
-        mode.set_current(key)
-        self._fill_button_list()
-        self._devices_refresh()
-        self._button_fill_page()
-        self._buttons_changed()
 
     def _shortcut_section(self, place, button):
         """Shortcut as a section of its own (2 Nov 2026), open when one is set and closed when none is."""
@@ -4546,7 +4473,6 @@ class SettingsTab(tk.Frame):
         """A config's Sources section, and its Consensus and Moderator in where_ (the whole-playlist frames under the configs)."""
         p.loading = True
         p.moderator_boxes = []
-        simple = mode.is_simple()   # Simple: the sources and Must agree alone, no scores
         pages = {kind: tab}   # an AI Playlist's tracks come from the AI, so it has no Sources page
         p.lb_cbs = []
 
@@ -4574,7 +4500,7 @@ class SettingsTab(tk.Frame):
             box = section(pages["artists"], t("Sources"), tour.note_for("Sources"))
             r = self._source_ticks(p, box, 0, "SIMILAR_SOURCES", SOURCE_NAMES if radio else SIMILAR_SOURCE_NAMES,
                                    "lastfm", similar_changed, "similar",
-                                   hint=None if simple else "artists", lb_key="LISTENBRAINZ_ALGORITHM",
+                                   lb_key="LISTENBRAINZ_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history; leans toward well-known artists.\n"
                                             "recent: what people are playing alongside this artist right now."))
             radio_tick = p.vars["SIMILAR_SOURCES"].get(engine.DEEZER_RADIO)
@@ -4591,16 +4517,15 @@ class SettingsTab(tk.Frame):
             help_mark(row, t("How many sources must agree before an artist is picked. Higher means a smoother "
                            "playlist with fewer wildcards, but less chance of discovering something new. "
                            "Tip: try single sources on their own before blending.")).pack(side="left", padx=(8, 0))
-            if not simple:   # under the configs, with the other whole-playlist sections (Ben, 3 Nov 2026)
-                if not radio:   # Radio's rounds are a consensus already
-                    self._inner_circle_section(p, where_["Consensus"] if where_ else pages["artists"], "artists")
-                self._moderator_section(p, where_["Moderator"] if where_ else pages["artists"], "artists")
+            if not radio:   # Radio's rounds are a consensus already
+                self._inner_circle_section(p, where_["Consensus"] if where_ else pages["artists"], "artists")
+            self._moderator_section(p, where_["Moderator"] if where_ else pages["artists"], "artists")
 
         # --- Similar Tracks: its own sources and agreement ---
         if kind == "tracks":
             box = section(pages["tracks"], t("Sources"), tour.note_for("Sources"))
             r = self._source_ticks(p, box, 0, "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
-                                   tracks_changed, "similar", hint=None if simple else "tracks", lb_key="LISTENBRAINZ_TRACK_ALGORITHM",
+                                   tracks_changed, "similar", lb_key="LISTENBRAINZ_TRACK_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history.\n"
                                             "recent: roughly the last six months; older songs may find fewer matches."))
             start = p.env.get("SIMILAR_TRACK_MIN_AGREEMENT", "2").strip() or "2"
@@ -4613,9 +4538,8 @@ class SettingsTab(tk.Frame):
             help_mark(row, t("How many sources must agree on a track before it's used. If too few agreed tracks "
                            "are in your library, the agreement is relaxed a step at a time, and the log says so.")
                       ).pack(side="left", padx=(8, 0))
-            if not simple:   # under the configs, with the other whole-playlist sections (Ben, 3 Nov 2026)
-                self._inner_circle_section(p, where_["Consensus"] if where_ else pages["tracks"], "tracks")
-                self._moderator_section(p, where_["Moderator"] if where_ else pages["tracks"], "tracks")
+            self._inner_circle_section(p, where_["Consensus"] if where_ else pages["tracks"], "tracks")
+            self._moderator_section(p, where_["Moderator"] if where_ else pages["tracks"], "tracks")
 
         # --- Artist's Top Tracks ---
         if kind == "top":
@@ -4857,7 +4781,7 @@ class SettingsTab(tk.Frame):
             lines (label, parts), saved as REVIEW_ keys. Saved as REVIEW_SAME_<GROUP> (and _PN for the matching
             kinds), as before.
             """
-            if not p.columns or mode.is_simple():
+            if not p.columns:
                 return
             G = group.upper()
             keys = (f"REVIEW_SAME_{G}", f"REVIEW_SAME_{G}_PN") if group in ("artists", "tracks") else (f"REVIEW_SAME_{G}",)
@@ -4986,38 +4910,26 @@ class SettingsTab(tk.Frame):
             place(row, pady=(8, 4))
 
         def tempo(group):
-            """Match Tempo (Ben, 5 Nov 2026): a tick in Simple (Prefer or Off), Off / Prefer / Strict in Advanced.
-            A Strict playlist shows ticked in Simple and builds as Prefer there."""
+            """Match Tempo (Ben, 5 Nov 2026): Off, Prefer or Strict."""
             key = f"MATCH_TEMPO_{group.upper()}"
             value = (p.env.get(key) or "off").strip().lower()
             value = value if value in dict(TEMPO_CHOICES) else "off"
             p.vars[key] = tk.StringVar(value=value)
             row = tk.Frame(where["box"])
-            if mode.is_simple():
-                on = tk.BooleanVar(value=value != "off")
+            title = tk.Label(row, text=t("Match Tempo"))
+            title.pack(side="left")
+            labels = {code: t(label) for code, label in TEMPO_CHOICES}
+            shown = tk.StringVar(value=labels[value])
+            cb = TCombobox(row, textvariable=shown, values=list(labels.values()), state="readonly", width=8)
+            cb.pack(side="left", padx=(8, 0))
 
-                def ticked():
-                    p.vars[key].set("prefer" if on.get() else "off")
-                    p.save()
-                tick = ttk.Checkbutton(row, text=t("Match Tempo"), variable=on, command=ticked)
-                tick.pack(side="left")
-                help_mark(row, t(SIMPLE_TEMPO_HELP), on=tick).pack(side="left", padx=(8, 0))
-                p.tempo_tick = tick
-            else:
-                title = tk.Label(row, text=t("Match Tempo"))
-                title.pack(side="left")
-                labels = {code: t(label) for code, label in TEMPO_CHOICES}
-                shown = tk.StringVar(value=labels[value])
-                cb = TCombobox(row, textvariable=shown, values=list(labels.values()), state="readonly", width=8)
-                cb.pack(side="left", padx=(8, 0))
-
-                def chosen(_e=None):
-                    p.vars[key].set(next(c for c, label in labels.items() if label == shown.get()))
-                    cb.selection_clear()
-                    p.save()
-                cb.bind("<<ComboboxSelected>>", chosen)
-                help_mark(row, t(TEMPO_HELP), on=title).pack(side="left", padx=(8, 0))
-                p.tempo_choice = cb
+            def chosen(_e=None):
+                p.vars[key].set(next(c for c, label in labels.items() if label == shown.get()))
+                cb.selection_clear()
+                p.save()
+            cb.bind("<<ComboboxSelected>>", chosen)
+            help_mark(row, t(TEMPO_HELP), on=title).pack(side="left", padx=(8, 0))
+            p.tempo_choice = cb
             place(row, pady=(4, 4))
 
         def drift(group):

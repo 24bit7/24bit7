@@ -64,6 +64,12 @@ READY_MADE = [
     {"key": "radio", "name": N_("Radio"), "kind": "radio", "settings": {}, "configs": [], "mix": None},
 ]
 
+# Ready-mades 24bit7 no longer ships (1 Dec 2026): not made on a fresh install, not restored, not offered as a
+# template. Artist + Guests wove two hosts to one guest; with a playlist a stack of sources shuffled together it
+# was judged not required (Ben), and anyone who has it keeps it as that two-source stack. The recipe stays, as
+# a playlist saved in the dev build of 30 Oct 2026 is still read through it (tidy).
+RETIRED = {"headliner"}
+
 # Radio: no configs, no Mix, no children, and no voice phrase (each needs a seed). It builds rounds by Consensus
 # over a lane's pillars (radio.py), reading these Artist Matching settings, laid over .env as any playlist's are.
 RADIO = "radio"
@@ -97,7 +103,7 @@ def label_of(kind):
 SHIPPED_TITLES = {"artists": N_("Artist Matching"), "top": N_("Top 15, Random")}
 SHIPPED_TOP = {"TOP_TRACKS_COUNT": "15", "TOP_TRACKS_ORDER": "random"}
 SHIPPED_TRACKS_NAME = N_("Track Matching")
-SHIPPED_UNDER = {"artists": ["standard:tracks", "inner_circle", "headliner"], "top": ["top10_first", "top10_last"]}
+SHIPPED_UNDER = {"artists": ["standard:tracks", "inner_circle"], "top": ["top10_first", "top10_last"]}
 
 # The settings each kind carries. Every key under Settings > Sources and Playlist
 # belongs to one kind, or stays in .env for every build (GLOBAL_KEYS); tests check that.
@@ -797,12 +803,53 @@ def _adopt_main_filter(items):
     return items
 
 
+def _retire_simple(items, fresh=False):
+    """
+    1 Dec 2026: Simple and Advanced are gone (mode.py). Once. A listener who was on Simple had the advanced
+    sections off in every build, their settings kept for a return to Advanced; so their playlists build as they
+    did, those sections are written into each playlist as off, a Strict Match Tempo becomes Prefer (as it built),
+    and shortcuts, which Simple didn't listen for, are cleared. A playlist of two or more sources, or with
+    Consensus on, didn't build at all in Simple: it's left as it is, and builds now. Said once in the console.
+    """
+    import playmix
+    data = playmix.load()
+    was = data.get("mode")
+    if was == "retired":
+        return items
+    data["mode"] = "retired"
+    playmix._save(data)
+    if fresh or was != "simple":
+        return items
+    import mode
+    for b in items:
+        b["shortcut"] = ""
+        if b.get("kind") is None or b.get("configs"):
+            continue
+        keys = keys_of(b["kind"])
+        group = RADIO_GROUP if is_radio(b) else b["kind"]
+        if not is_radio(b) and str(b["settings"].get(f"INNER_CIRCLE_{group.upper()}", "0")).strip().lower() in engine.YES:
+            continue   # Consensus on: it needed Advanced, so it didn't build
+        for key, off in mode.simple_off(group, keys).items():
+            if off is None:
+                if str(b["settings"].get(key, "")).strip().lower() == "strict":
+                    b["settings"][key] = "prefer"
+            else:
+                b["settings"][key] = off
+    save(items)
+    engine.print(t("Note: Simple and Advanced have gone: a playlist's page now shows just what it uses. Your playlists "
+                   "build as they did in Simple, as what Simple kept off is now switched off in each of them "
+                   "(Settings > Playlist Settings)."))
+    return items
+
+
 def load():
     """Every button, in the order shown. The first call ever makes them from today's settings."""
     items = _stored()
-    if items is None:
+    fresh = items is None
+    if fresh:
         upgrade()
         items = _stored() or []
+    items = _retire_simple(items, fresh=fresh)
     return settle(_adopt_stack(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
         _rename_shipped(items))))))))
 
@@ -1196,10 +1243,7 @@ def set_shortcut(button_id, combo):
 
 
 def with_shortcuts():
-    """The buttons with a shortcut set, in the order shown. None in Simple: Shortcut is an advanced section."""
-    import mode
-    if mode.is_simple():
-        return []
+    """The buttons with a shortcut set, in the order shown."""
     return [b for b in load() if b.get("shortcut")]
 
 
@@ -1208,11 +1252,8 @@ def nonstop_config(button):
     Non-stop as a button has it, its settings over .env: {"on", "using", "reseed", "mode"},
     plus "with" for an AI Playlist. A playlist is topped up as the button that built it says.
     """
-    import mode
     import overrides
     cfg = nonstop_own(button)
-    if mode.is_simple():   # Non-stop is an advanced section; the row's switch below still overrides
-        cfg = dict(cfg, on=False)
     return overrides.nonstop(cfg, button)   # the open More Options row's switch, on top
 
 
@@ -1420,7 +1461,7 @@ def missing_shipped():
     have_std = {b.get("standard") for b in items}
     have_made = {b.get("made") for b in items}
     out = [t(SHIPPED_TRACKS_NAME) if kind == "tracks" else t(name) for kind, name in KINDS if kind not in have_std]
-    return out + [t(r["name"]) for r in READY_MADE if r["key"] not in have_made]
+    return out + [t(r["name"]) for r in READY_MADE if r["key"] not in have_made and r["key"] not in RETIRED]
 
 
 def restore_standard():
@@ -1439,7 +1480,8 @@ def restore_standard():
                 b["name"] = t(SHIPPED_TRACKS_NAME)
             back.append(b)
     bases = {k: next((b for b in items + back if b.get("standard") == k), None) for k in KIND_NAMES}
-    back += [ready_made_button(r["key"], bases) for r in READY_MADE if r["key"] not in have_made]
+    back += [ready_made_button(r["key"], bases) for r in READY_MADE
+             if r["key"] not in have_made and r["key"] not in RETIRED]
     if back:
         items = items + back
         _nest_as_shipped(items, back)
@@ -1493,9 +1535,11 @@ def upgrade():
     env = _env_values()
     items = standard_buttons(env)
     by_kind = {b["kind"]: b for b in items}
-    at = items.index(by_kind["vibe"])   # before AI Playlist (Ben, 30 Oct): Artist + Guests, then Consensus
-    items.insert(at, ready_made_button("headliner", by_kind))
-    items.insert(at + 1, ready_made_button("inner_circle", by_kind))
+    at = items.index(by_kind["vibe"])   # before AI Playlist (Ben, 30 Oct): Consensus (Artist + Guests too, until 1 Dec)
+    for key in ("headliner", "inner_circle"):
+        if key not in RETIRED:
+            items.insert(at, ready_made_button(key, by_kind))
+            at += 1
     all_filters = filters.stored_raw()   # with their old Applies on lists
     shared = [f["id"] for f in all_filters
               if _OLD_ALL in f.get("devices", []) or _OLD_MAIN in f.get("devices", [])]
@@ -1561,15 +1605,10 @@ def run(button, report=print, seed_info=None, build=None, extra_filters=(), **op
     if not cfgs:   # a blank slate: nothing to build until its page adds a config
         report(t(NO_CONFIG_YET, name=button["name"]))
         return None
-    import mode
     import overrides
-    simple = mode.is_simple()
-    if simple and mode.needs_advanced(button):   # two configs, or Consensus: not itself in Simple, so not built
-        report(t(mode.NEEDS_ADVANCED, name=button["name"]))
-        return None
     if overrides.active() and not (engine.NONSTOP_APPEND or options.get("topup")):   # said once per build, not per top-up
         report(t("More Options: {switches}, over this playlist's own settings.", switches=overrides.summary()))
-    if build is not None or len(cfgs) == 1 or engine.NONSTOP_APPEND or options.get("topup") or simple:
+    if build is not None or len(cfgs) == 1 or engine.NONSTOP_APPEND or options.get("topup"):
         return _run_one(button, button["kind"], button.get("settings") or {}, button.get("filters") or [], report,
                         seed_info, build, extra_filters, options)
     return _run_mix(button, cfgs, report, seed_info, extra_filters, options)
@@ -1606,12 +1645,11 @@ def radio_for_voice():
 
 def run_radio(button, report=print, lane_id=None):
     """
-    Radio as a playlist (6 Nov 2026): its settings laid over .env, with Simple's layer and the More Options
+    Radio as a playlist (6 Nov 2026): its settings laid over .env, with the More Options
     switches as for Artist Matching (whose keys they are), under its filters, then a round of its lane. The
     first press ever makes the lanes. A lane played from the arrow, or by a playlist that follows the last
     lane, becomes the last lane played. Non-stop's next round comes back here with the lane it was playing.
     """
-    import mode
     import overrides
     import radio
     if overrides.active() and not engine.NONSTOP_APPEND:
@@ -1619,7 +1657,6 @@ def run_radio(button, report=print, lane_id=None):
     previous = dict(engine.PROFILE)
     before = engine.BUILD_BUTTON
     settings = dict(button.get("settings") or {})
-    settings.update(mode.layer(RADIO_GROUP))
     settings.update(overrides.layer(button, RADIO_GROUP, settings))
     engine.use_profile(dict(settings, **previous))
     engine.FILTER_IDS = filter_ids(button)
@@ -1650,10 +1687,8 @@ def _run_one(button, kind, settings, filters, report, seed_info, build, extra_fi
     ids = filter_ids({"filters": filters}, extra_filters)
     previous = dict(engine.PROFILE)
     before = engine.BUILD_BUTTON
-    import mode
     import overrides
     settings = dict(settings or {})
-    settings.update(mode.layer(kind))                        # Simple: the advanced sections off
     settings.update(overrides.layer(button, kind, settings))   # the open More Options row's switches, on top of all
     engine.use_profile(dict(settings, **previous))
     engine.FILTER_IDS = ids

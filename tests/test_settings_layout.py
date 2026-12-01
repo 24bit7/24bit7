@@ -32,7 +32,7 @@ def test_the_column_and_the_page_scroll_as_one_with_square_corners(app, ui):
     ui.pump(0.3)
     page = s._button_inner
     assert isinstance(page.master, tk.Canvas), "the page is in a scrolling canvas"
-    for w in (s._name_box, s._preview, s._mode_labels["simple"], s._tour_button):
+    for w in (s._name_box, s._preview, s._size_labels["smaller"]):
         assert page in ancestors(w), "the header scrolls with the page"
     column = next(w for w in ancestors(s._button_list) if isinstance(w, tk.Canvas))
     devices = next(w for w in ancestors(s._device_restore) if isinstance(w, tk.Canvas))
@@ -43,23 +43,21 @@ def test_the_column_and_the_page_scroll_as_one_with_square_corners(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
-def test_take_a_tour_sits_under_advanced_beside_the_preview_and_the_preview_is_small(app, ui):
-    """Ben, 3 Nov 2026: A- A+ and the pill on one row, Take a Tour under Advanced at the right, within the header's
-    height beside the Preview, so nothing below moves down."""
+def test_the_size_buttons_sit_top_right_beside_a_small_preview(app, ui):
+    """Ben, 3 Nov 2026: A- A+ on one row at the top right, the Preview small beside them. The Simple | Advanced pill
+    and Take a Tour sat with them until 1 Dec 2026."""
     import settings_gui
     pick_button(ui, "Similar Artists")
     s = ui.settings
     ui.pump(0.3)
-    row = [s._size_labels["smaller"], s._size_labels["larger"], s._mode_labels["simple"], s._mode_labels["advanced"]]
+    row = [s._size_labels["smaller"], s._size_labels["larger"]]
     ys = [w.winfo_rooty() for w in row]
     assert max(ys) - min(ys) <= settings_gui.scaled(s, 8), ys
     xs = [w.winfo_rootx() for w in row]
-    assert xs == sorted(xs), "A- A+, then the pill"
-    tour, advanced, preview = s._tour_button, s._mode_labels["advanced"], s._preview
-    assert tour.winfo_rooty() >= advanced.winfo_rooty() + advanced.winfo_height(), "under the pill"
-    right = lambda w: w.winfo_rootx() + w.winfo_width()
-    assert abs(right(tour) - right(advanced)) <= settings_gui.scaled(s, 4), "right-aligned under Advanced"
-    assert tour.winfo_rooty() + tour.winfo_height() <= preview.winfo_rooty() + preview.winfo_height(),         "no lower than the Preview, so the page below stays put"
+    assert xs == sorted(xs), "A-, then A+"
+    preview = s._preview
+    assert row[0].winfo_rootx() > preview.winfo_rootx() + preview.winfo_width(), "to the right of the Preview"
+    assert not hasattr(s, "_mode_labels") and not hasattr(s, "_tour_button"), "no pill and no tour box"
     frame = s._preview_frame
     import tkinter as tk
     import tkinter.font as tkfont
