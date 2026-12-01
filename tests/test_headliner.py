@@ -1,7 +1,8 @@
 """
-Artist + Guests (30 Oct 2026; two configs since stage C, 31 Oct): the seed artist's top tracks, two at
-a time, with one track from a close similar artist between them. Honest when guests run short:
-the hosts carry on alone.
+Artist + Guests (30 Oct 2026; two configs since stage C, 31 Oct): the seed artist's top tracks with tracks from
+close similar artists. It wove two hosts to one guest until 1 Dec 2026, when a playlist became a stack of sources
+shuffled together and Combine went; it still builds as two sources, the hosts never repeated among the guests.
+Honest when guests run short: the hosts carry on alone.
 """
 
 QUIET = dict(DRIFT_ARTISTS="0", SKIP_PLAYED_ARTISTS="0", SKIP_PLAYED_TOP="0", AI_MODERATOR="off",
@@ -32,19 +33,17 @@ def test_weave_alternates_appends_or_shuffles(app):
     assert sorted(e.weave([hosts, guests], "shuffle")) == sorted(hosts + guests)
 
 
-def test_headliner_puts_a_guest_after_every_two_hosts(app):
+def test_headliner_shuffles_its_hosts_and_guests_together(app):
     app.set_env(**QUIET)
     import buttons
     r = app.Lines()
     buttons.run(headliner(app), report=r, seed_info=seed(app, "The Beatles"))
     titles = app.jriver.titles("Speakers")
     assert len(titles) == 11, (titles, r.text())   # six hosts, five guests
-    for i, title in enumerate(titles[:9], 1):
-        assert (artist_of(title) != "The Beatles") == (i % 3 == 0), (i, titles)
-    assert all(artist_of(tt) != "The Beatles" for tt in titles[9:]), "the guests left over follow"
+    assert sum(artist_of(tt) == "The Beatles" for tt in titles) == 6, titles
     guests = [artist_of(tt) for tt in titles if artist_of(tt) != "The Beatles"]
     assert len(set(guests)) == 5, guests
-    assert r.has("Mix: alternating, 2 from config 1, 1 from config 2."), r.text()
+    assert r.has("Mix: shuffled together.") and not r.has("alternating"), r.text()
 
 
 def test_the_guests_never_add_a_host_song(app, monkeypatch):
@@ -83,8 +82,8 @@ def test_headliner_carries_on_alone_when_guests_run_short(app, monkeypatch):
     r = app.Lines()
     buttons.run(headliner(app), report=r, seed_info=seed(app, "The Beatles"))
     titles = app.jriver.titles("Speakers")
-    assert len(titles) == 7 and artist_of(titles[2]) == "Queen", titles
-    assert all(artist_of(tt) == "The Beatles" for tt in titles[3:]), titles
+    assert len(titles) == 7 and [artist_of(tt) for tt in titles].count("Queen") == 1, titles
+    assert [artist_of(tt) for tt in titles].count("The Beatles") == 6, titles
     assert r.has("Similar artists in your library: 1 of 5"), r.text()
 
 

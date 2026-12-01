@@ -36,8 +36,8 @@ KIND_NAMES = dict(KINDS)   # the standard playlists' names, as they always were
 KIND_LABELS = {"artists": N_("Artist Matching"), "tracks": N_("Track Matching"),
                "top": N_("Artist's Top Tracks"), "vibe": N_("AI Playlist")}
 TEMPLATE = "template"   # New Playlist's "from": the kind's shipped defaults rather than one of your playlists
-# How a playlist's configs come together (Mix), and what a plain playlist's mix looks like
-COMBINES = [("shuffle", N_("Shuffle")), ("append", N_("Append")), ("alternate", N_("Alternate"))]
+# What a plain playlist's mix looks like. Combine is always a shuffle since 1 Dec 2026 (see tidy_mix); the mix
+# still says which config Drift runs from and which Non-stop carries on as.
 
 
 def mix_default():
@@ -148,6 +148,7 @@ def blank(name, kind):
     return {"id": uuid.uuid4().hex[:8], "name": name, "kind": kind, "settings": {},
             "filters": [MAIN_FILTER],      # it uses the Main Filter until it's given ticks of its own (20 Nov 2026)
             "main_filter": "1",            # its lists of filters are in that form: one saved before has no mark
+            "stack": "1",                  # a source stack (1 Dec 2026): one set of filters, shuffled; one before has no mark
             "shortcut": "", "standard": "", "shown": True, "configs": [], "mix": mix_default(),
             "parent": "", "default": "",   # nested under another playlist; a parent's default child (see nest)
             "subtitle": "",                # Title in Menu: how its row reads in a menu (a parent's own row, or a child's)
@@ -168,6 +169,7 @@ def tidy(item):
     out["filters"] = []   # a saved playlist says its own; only a new one starts on the Main Filter
     out.update({k: v for k, v in item.items() if k in out})
     out["main_filter"] = "1" if item.get("main_filter") else ""
+    out["stack"] = "1" if item.get("stack") else ""
     settings = {str(k): str(v) for k, v in (item.get("settings") or {}).items()}
     first_filters = [str(f) for f in (out.get("filters") or [])]
     out["configs"] = [{"kind": c["kind"], "settings": {str(k): str(v) for k, v in (c.get("settings") or {}).items()
@@ -205,14 +207,9 @@ def tidy(item):
 def tidy_mix(mix, count):
     """A playlist's mix as stored, made whole for `count` configs: a pattern entry per config, indexes in range."""
     mix = dict(mix_default(), **(mix if isinstance(mix, dict) else {}))
-    out = {"combine": mix.get("combine") if mix.get("combine") in dict(COMBINES) else "shuffle"}
-    pattern = []
-    for n in (mix.get("pattern") or []):
-        try:
-            pattern.append(min(5, max(1, int(n))))
-        except (TypeError, ValueError):
-            pattern.append(1)
-    out["pattern"] = pattern[:count] + [1] * max(0, count - len(pattern))
+    # 1 Dec 2026: a playlist is a stack of sources, shuffled together with nothing twice. Combine and Pattern went
+    # with Artist + Guests, the one playlist that wove its configs; whatever was saved reads as a shuffle.
+    out = {"combine": "shuffle", "pattern": [1] * max(0, count)}
     for key in ("drift_from", "continue_as"):
         try:
             n = int(mix.get(key, 0))
@@ -273,6 +270,119 @@ def set_use_main(button_id, yes, index=0):
         set_filters(button_id, ticks or filter_store.main_ids(), index)
 
 
+# --- One set of filters for the whole stack (Ben, 1 Dec 2026: "This isn't a config stack, it's a source stack",
+# then "Yes, whole stack") ---------------------------------------------------------------------------
+# A playlist's sources each keep their own Kind, Source and Playlist Selection. Everything else is the playlist's:
+# each family below is a switch and the values that go with it, kept under every config's own kind's keys
+# (MATCH_TEMPO_ARTISTS, MATCH_TEMPO_TRACKS) so a config still builds from its own settings alone. set_whole
+# writes a family to every config that has it; sync_stack makes a playlist from before agree with itself.
+# "first": the first config's was already the rule at build time (whole_playlist_settings), so it still is.
+# "on": each config ran its own until now, so the first config with it switched on gives it to the rest.
+STACK_FAMILIES = [
+    ("SKIP_PLAYED_{G}", ["SKIP_PLAYED_{G}_DAYS"], "first"),
+    ("SKIP_LONG_CLOSERS_{G}", ["LONG_CLOSER_MINUTES_{G}"], "first"),
+    ("IF_ALL_ELSE_FAILS_{G}", ["IF_ALL_ELSE_FAILS_{G}_MODE", "IF_ALL_ELSE_FAILS_{G}_PATH", "IF_ALL_ELSE_FAILS_{G}_PLAYLIST",
+                               "IF_ALL_ELSE_FAILS_{G}_PLAYLIST_NAME"], "first"),
+    ("RUN_AFTER_{G}", ["RUN_AFTER_{G}_PATH"], "first"),
+    ("DEEP_CUTS_{G}", ["DEEP_CUTS_{G}_SHARE"], "first"),
+    ("MATCH_TEMPO_{G}", [], "on"),
+    ("ADAPTIVE_{G}", [], "on"),
+    ("INNER_CIRCLE_{G}", ["INNER_CIRCLE_{G}_SIZE", "INNER_CIRCLE_{G}_AGREE", "INNER_CIRCLE_{G}_FALLBACK",
+                          "INNER_CIRCLE_{G}_FALLBACK_MIN"], "on"),
+    ("AI_MODERATOR_{G}", [], "on"),
+]
+STACK_OFF = ("", "0", "off", "no", "false")
+
+
+def _is_on(value):
+    return str(value if value is not None else "").strip().lower() not in STACK_OFF
+
+
+def _donor(cfgs, switch, rule):
+    """The config a family's values come from, or None when no config of the playlist has it."""
+    having = [c for c in cfgs if switch.format(G=c["kind"].upper()) in KIND_KEYS[c["kind"]]]
+    if not having:
+        return None
+    if rule == "first":
+        return having[0] if having[0] is cfgs[0] else None   # the first config has none: off for the rest, as it was
+    return next((c for c in having if _is_on(c["settings"].get(switch.format(G=c["kind"].upper())))), having[0])
+
+
+def whole_values(button):
+    """
+    The playlist's one set, as {key with {G} in it: value}: each family from the config that gives it. A switch
+    no config has is left out; Deep Cuts and the like read off when the first config has none.
+    """
+    cfgs = configs(button)
+    out = {}
+    for switch, others, rule in STACK_FAMILIES:
+        donor = _donor(cfgs, switch, rule)
+        if donor is None:
+            if rule == "first" and any(switch.format(G=c["kind"].upper()) in KIND_KEYS[c["kind"]] for c in cfgs):
+                out[switch] = "off" if switch.startswith("DEEP_CUTS") else "0"
+            continue
+        g = donor["kind"].upper()
+        for tmpl in [switch] + others:
+            if tmpl.format(G=g) in donor["settings"]:
+                out[tmpl] = donor["settings"][tmpl.format(G=g)]
+    return out
+
+
+def _lay_whole(b, values):
+    """Writes {key with {G}: value} into every config of a playlist that has the key. Returns whether anything changed."""
+    changed = False
+    holders = [(b["kind"], b["settings"])] + [(c["kind"], c["settings"]) for c in (b.get("configs") or [])]
+    for kind, settings in holders:
+        for tmpl, value in values.items():
+            k = tmpl.format(G=kind.upper())
+            if k in KIND_KEYS.get(kind, ()) and settings.get(k) != value:
+                settings[k] = value
+                changed = True
+    return changed
+
+
+def sync_stack(b):
+    """
+    Makes a playlist's sources agree: the one set of filters under every config's own keys, and the first
+    config's library filters for all. In place; returns whether anything changed. Radio and a blank slate
+    have no stack.
+    """
+    if b.get("kind") is None or is_radio(b) or not b.get("configs"):
+        return False
+    changed = _lay_whole(b, whole_values(b))
+    for c in b["configs"]:
+        if list(c.get("filters") or []) != list(b.get("filters") or []):
+            c["filters"] = list(b.get("filters") or [])
+            changed = True
+    return changed
+
+
+def set_whole(button_id, values):
+    """
+    The playlist's filters as its page saves them: {key with {G} in it: value}, written to every source that has
+    the key ("MATCH_TEMPO_{G}": "strict" goes to its Artist Matching and Track Matching sources and passes its
+    Top Tracks by). Returns the playlist.
+    """
+    items = load()
+    for b in items:
+        if b["id"] == button_id and b.get("kind") is not None and not is_radio(b):
+            _lay_whole(b, {str(k): str(v) for k, v in values.items()})
+    save(items)
+    return get(button_id)
+
+
+def set_stack_filters(button_id, ids):
+    """The library filters the whole playlist builds under: the Main Filter's mark, or its own ticks, for every source."""
+    items = load()
+    for b in items:
+        if b["id"] == button_id:
+            b["filters"] = [str(i) for i in ids]
+            for c in b.get("configs") or []:
+                c["filters"] = [str(i) for i in ids]
+    save(items)
+    return get(button_id)
+
+
 def follows_seed(button):
     """
     Whether the Play tab's Seed (Current Track or Playing Now) applies to a playlist: when its first
@@ -315,6 +425,7 @@ def add_config(button_id, kind):
         save(items)
         return get(button_id)
     b["configs"].append({"kind": kind, "settings": settings, "filters": list(b.get("filters") or [])})
+    sync_stack(b)   # the new source takes the playlist's one set of filters
     cfgs = configs(b)
     if not has_drift(cfgs[b["mix"]["drift_from"]]["kind"]) and has_drift(kind):
         b["mix"]["drift_from"] = len(cfgs) - 1   # the first config with Drift gets it
@@ -429,7 +540,38 @@ def _stored():
         items = json.loads(row[0])
     except ValueError:
         return []
+    for x in items:   # a playlist from before the source stack that wove its configs: named once, at its upgrade
+        if isinstance(x, dict) and not x.get("stack") and x.get("configs") and isinstance(x.get("mix"), dict) \
+                and x["mix"].get("combine") in ("alternate", "append") and x.get("id") not in _WOVEN:
+            _WOVEN.append(x.get("id"))
     return [tidy(x) for x in items if isinstance(x, dict)]
+
+
+_WOVEN = []   # ids of playlists read with a Combine other than Shuffle, until _adopt_stack has said so
+
+
+def _adopt_stack(items):
+    """
+    1 Dec 2026: a playlist is a stack of sources. One saved before has no mark: its sources are made to agree
+    (sync_stack) and its Combine reads as a shuffle (tidy_mix). Where that changes what it builds, the console
+    says so once, by name. Marked a playlist at a time, so the playlists an older profile puts back are upgraded too.
+    """
+    old = [b for b in items if not b.get("stack")]
+    if not old:
+        return items
+    changed = []
+    for b in old:
+        woven = b["id"] in _WOVEN
+        if sync_stack(b) or woven:
+            changed.append(b["name"])
+        if woven:
+            _WOVEN.remove(b["id"])
+        b["stack"] = "1"
+    if changed:
+        engine.print(t("Note: {names}: a playlist's sources are shuffled together now, with one set of filters for "
+                       "all of them (Settings > Playlist Settings).", names=", ".join(changed)))
+    save(items)
+    return items
 
 
 # The shipped names before 1.30.0 (Ben, 2 Nov 2026: Inner Circle undersold a quality check, Headliner was a bit
@@ -606,8 +748,8 @@ def load():
     if items is None:
         upgrade()
         items = _stored() or []
-    return settle(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
-        _rename_shipped(items)))))))
+    return settle(_adopt_stack(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
+        _rename_shipped(items))))))))
 
 
 # --- nesting: a playlist under another, one level deep ---------------------------------------------

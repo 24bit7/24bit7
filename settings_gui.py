@@ -2487,23 +2487,9 @@ class SettingsTab(tk.Frame):
         """Mix: how two or more configs come together, which config Drift runs from and which Non-stop carries on as."""
         box = section(inner, t("Mix"), tour.note_for("Mix"))
         names = [t("Config {n} \u00b7 {kind}", n=i + 1, kind=t(buttons.KIND_LABELS[c["kind"]])) for i, c in enumerate(cfgs)]
-        row = self._line(box, 0, t("Combine"), pady=(0, 0))
-        combine_var = tk.StringVar(value=t(dict(buttons.COMBINES)[mix["combine"]]))
-        combine_cb = TCombobox(row, textvariable=combine_var, values=[t(label) for _, label in buttons.COMBINES],
-                               state="readonly", width=11)
-        combine_cb.pack(side="left")
-        pattern_row = self._line(box, 1, t("Pattern"), pady=(4, 0))
-        pattern_vars = []
-        for i, _name in enumerate(names):
-            if i:
-                tk.Label(pattern_row, text=t("then"), fg=PALETTE["help_fg"], font=HELP_FONT).pack(side="left", padx=6)
-            var = tk.StringVar(value=str(mix["pattern"][i] if i < len(mix["pattern"]) else 1))
-            pattern_vars.append(var)
-            cb = TCombobox(pattern_row, textvariable=var, values=["1", "2", "3", "4", "5"], state="readonly", width=3)
-            cb.pack(side="left")
-            cb.bind("<<ComboboxSelected>>", lambda e, cb=cb: (cb.selection_clear(), save()))
-            tk.Label(pattern_row, text=t("from config {n}", n=i + 1), fg=PALETTE["help_fg"], font=HELP_FONT).pack(
-                side="left", padx=(6, 0))
+        # 1 Dec 2026: Combine and Pattern went with Artist + Guests. A playlist is a stack of sources, shuffled.
+        tk.Label(box, text=t("The sources are shuffled together, and nothing plays twice."), fg=PALETTE["help_fg"],
+                 font=HELP_FONT, anchor="w").grid(row=0, column=0, columnspan=6, sticky="w")
         drift_names = [name for name, c in zip(names, cfgs) if buttons.has_drift(c["kind"])]
         drift_row = self._line(box, 2, t("Drift from"), pady=(4, 0))
         drift_var = tk.StringVar(value=names[mix["drift_from"]] if names[mix["drift_from"]] in drift_names
@@ -2519,16 +2505,8 @@ class SettingsTab(tk.Frame):
                             width=max(16, max(len(n) for n in names) + 2))
         cont_cb.pack(side="left")
 
-        def show_pattern():
-            if option_code(buttons.COMBINES, combine_var.get()) == "alternate":
-                pattern_row.grid()
-            else:
-                pattern_row.grid_remove()
-
         def save(refill=False):
-            fields = dict(combine=option_code(buttons.COMBINES, combine_var.get()),
-                          pattern=[int(v.get() or 1) for v in pattern_vars],
-                          drift_from=names.index(drift_var.get()) if drift_var.get() in names else mix["drift_from"],
+            fields = dict(drift_from=names.index(drift_var.get()) if drift_var.get() in names else mix["drift_from"],
                           continue_as=names.index(cont_var.get()) if cont_var.get() in names else mix["continue_as"])
             buttons.set_mix(button["id"], **fields)
             button["mix"] = buttons.get(button["id"])["mix"]
@@ -2536,15 +2514,9 @@ class SettingsTab(tk.Frame):
             if refill:   # Drift or Non-stop now belong to another config: their sections move
                 self._button_fill_page()
 
-        def combine_chosen(_e=None):
-            combine_cb.selection_clear()
-            show_pattern()
-            save()
-        combine_cb.bind("<<ComboboxSelected>>", combine_chosen)
         drift_cb.bind("<<ComboboxSelected>>", lambda e: (drift_cb.selection_clear(), save(refill=True)))
         cont_cb.bind("<<ComboboxSelected>>", lambda e: (cont_cb.selection_clear(), save(refill=True)))
-        show_pattern()
-        self._mix_controls = (combine_cb, pattern_vars, drift_cb, cont_cb)
+        self._mix_controls = (drift_cb, cont_cb)
 
     def _button_rename_inline(self, button):
         """A new playlist's page opens with the Name box ready to type in (2 Nov 2026: the name is a box now)."""

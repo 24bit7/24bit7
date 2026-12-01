@@ -51,14 +51,15 @@ def test_add_remove_and_set_a_config(app):
     assert buttons.describe(b) == "Artist's Top Tracks + Track Matching, Drift"
     buttons.set_mix(b["id"], combine="alternate", pattern=[3, 9, 4], continue_as=1, drift_from=7)
     b = buttons.get(b["id"])
-    assert b["mix"] == {"combine": "alternate", "pattern": [3, 5], "drift_from": 0, "continue_as": 1}, "kept in range"
+    assert b["mix"] == {"combine": "shuffle", "pattern": [1, 1], "drift_from": 0, "continue_as": 1}, \
+        "kept in range, and Combine can't come back (1 Dec 2026: a stack of sources is shuffled)"
     assert buttons.continue_as(b)["kind"] == "tracks" and buttons.continue_as(b)["configs"] == []
     assert buttons.continue_as(b)["id"] == b["id"], "Non-stop still knows which playlist built the music"
     b = buttons.add_config(b["id"], "vibe")
-    assert [c["kind"] for c in buttons.configs(b)] == ["top", "tracks", "vibe"] and b["mix"]["pattern"] == [3, 5, 1]
+    assert [c["kind"] for c in buttons.configs(b)] == ["top", "tracks", "vibe"] and b["mix"]["pattern"] == [1, 1, 1]
     b = buttons.remove_config(b["id"], 1)
     assert [c["kind"] for c in buttons.configs(b)] == ["top", "vibe"]
-    assert b["mix"]["continue_as"] == 0 and b["mix"]["pattern"] == [3, 1], "indexes and the pattern follow the removal"
+    assert b["mix"]["continue_as"] == 0 and b["mix"]["pattern"] == [1, 1], "indexes follow the removal"
     b = buttons.remove_config(b["id"], 0)
     assert [c["kind"] for c in buttons.configs(b)] == ["vibe"], "the first config off: the next moves up (a blank slate, 1 Nov)"
 
@@ -109,7 +110,7 @@ def test_the_old_guests_headliner_becomes_two_configs_on_load(app):
     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (buttons.META_KEY, json.dumps(items + [old])))
     con.commit()
     b = buttons.get(old["id"])
-    assert [c["kind"] for c in buttons.configs(b)] == ["top", "artists"] and b["mix"]["combine"] == "alternate"
+    assert [c["kind"] for c in buttons.configs(b)] == ["top", "artists"] and b["mix"]["combine"] == "shuffle"
     assert b["settings"] == {"TOP_TRACKS_COUNT": "8"} and b["configs"][0]["settings"]["SIMILAR_ARTIST_LIMIT"] == "5"
 
 
@@ -127,35 +128,22 @@ def test_nonstop_follows_the_continue_as_config(app):
 
 # --- building ----------------------------------------------------------------------------------
 
-def test_append_plays_one_config_then_the_next_with_nothing_twice(app):
+def test_a_stack_builds_each_source_in_turn_with_nothing_twice_and_shuffles_them(app):
+    """1 Dec 2026: Combine went with Artist + Guests. Whatever a mix is asked for, the sources are shuffled together."""
     import buttons
     app.set_env(**QUIET)
-    b = two_configs(app, combine="append")
-    r = app.Lines()
-    buttons.run(b, report=r, seed_info=seed(app))
-    titles = app.jriver.titles("Speakers")
-    assert r.has("Config 1 of 2: Artist's Top Tracks") and r.has("Config 2 of 2: Track Matching"), r.text()
-    assert len(titles) >= 5 and all(artist_of(tt) == "The Beatles" for tt in titles[:3]), (titles, r.text())
-    assert len(set(titles)) == len(titles), "nothing sent twice"
-    assert not r.has("Mix:"), "Append is how the configs were queued already"
-
-
-def test_alternate_and_shuffle_reorder_what_follows_the_current_track(app):
-    import buttons
-    app.set_env(**QUIET)
-    b = two_configs(app, combine="alternate", pattern=[1, 1])
-    r = app.Lines()
-    buttons.run(b, report=r, seed_info=seed(app))
-    titles = app.jriver.titles("Speakers")
-    assert r.has("Mix: alternating, 1 from config 1, 1 from config 2."), r.text()
-    assert artist_of(titles[0]) == "The Beatles" and artist_of(titles[1]) != "The Beatles", titles
-    assert artist_of(titles[2]) == "The Beatles" and artist_of(titles[3]) != "The Beatles", titles
-    buttons.set_mix(b["id"], combine="shuffle")
-    r = app.Lines()
-    buttons.run(buttons.get(b["id"]), report=r, seed_info=seed(app))
-    assert r.has("Mix: shuffled together."), r.text()
-    after = app.jriver.titles("Speakers")[1:]   # the track left playing from the last build stays, as ever
-    assert len(set(after)) == len(after), after
+    for asked in ({"combine": "append"}, {"combine": "alternate", "pattern": [1, 1]}, {}):
+        b = two_configs(app, **asked)
+        assert b["mix"]["combine"] == "shuffle" and b["mix"]["pattern"] == [1, 1]
+        r = app.Lines()
+        buttons.run(b, report=r, seed_info=seed(app))
+        titles = app.jriver.titles("Speakers")
+        if asked != {"combine": "append"}:   # after the first build: the track left playing from the last one stays
+            titles = titles[1:]
+        assert r.has("Config 1 of 2: Artist's Top Tracks") and r.has("Config 2 of 2: Track Matching"), r.text()
+        assert r.has("Mix: shuffled together.") and not r.has("alternating"), r.text()
+        assert len(titles) >= 5 and len(set(titles)) == len(titles), "both sources, and nothing sent twice"
+        buttons.remove(b["id"])
 
 
 def test_drift_runs_from_the_named_config_only(app, monkeypatch):

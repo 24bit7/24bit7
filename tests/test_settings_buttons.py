@@ -226,7 +226,9 @@ def test_a_second_config_has_its_own_block_and_the_mix_section_appears(app, ui):
     ui.pump(0.5)
     page = inner_page(ui, "Sources")
     texts = shown_labels(page)
-    assert "Config 2" in texts and "Mix" in texts and "Combine" in texts and "Drift from" in texts and "Continue as" in texts
+    assert "Config 2" in texts and "Mix" in texts and "Drift from" in texts and "Continue as" in texts
+    assert "Combine" not in texts and "Pattern" not in texts, "a stack of sources is shuffled (1 Dec 2026)"
+    assert "The sources are shuffled together, and nothing plays twice." in texts
     assert texts.count("Drift") == drift_labels and texts.count("Non-stop") == nonstop_labels, "the whole-playlist sections show once"
     pages = s._button_pages
     assert [getattr(q, "config_kind", None) for q in pages] == ["tracks", "artists"]
@@ -235,15 +237,9 @@ def test_a_second_config_has_its_own_block_and_the_mix_section_appears(app, ui):
     b = buttons.get(p.button["id"])
     assert b["configs"][0]["settings"]["SIMILAR_ARTIST_LIMIT"] == "9", "config 2's page saves into config 2"
     assert "SIMILAR_ARTIST_LIMIT" not in b["settings"]
-    combine_cb, pattern_vars, drift_cb, cont_cb = s._mix_controls
-    combine_cb.set("Alternate")
-    combine_cb.event_generate("<<ComboboxSelected>>")
-    ui.pump(0.3)
-    pattern_vars[1].set("3")
-    combine_cb.event_generate("<<ComboboxSelected>>")   # any Mix change saves the lot
-    ui.pump(0.3)
+    drift_cb, cont_cb = s._mix_controls
     b = buttons.get(p.button["id"])
-    assert b["mix"]["combine"] == "alternate" and b["mix"]["pattern"] == [1, 3]
+    assert b["mix"]["combine"] == "shuffle" and b["mix"]["pattern"] == [1, 1]
     cont_cb.set(cont_cb.cget("values")[1])
     cont_cb.event_generate("<<ComboboxSelected>>")
     ui.pump(0.5)

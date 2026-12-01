@@ -75,7 +75,8 @@ def test_first_load_makes_the_standard_four_from_env_then_headliner(app):
     assert by["Artist's Top Tracks"]["settings"]["TOP_TRACKS_COUNT"] == "9"
     assert by["Artist's Top Tracks"]["standard"] == "top" and by["Artist + Guests"]["standard"] == ""
     assert [c["kind"] for c in buttons.configs(by["Artist + Guests"])] == ["top", "artists"]
-    assert by["Artist + Guests"]["mix"] == {"combine": "alternate", "pattern": [2, 1], "drift_from": 1, "continue_as": 0}
+    assert by["Artist + Guests"]["mix"] == {"combine": "shuffle", "pattern": [1, 1], "drift_from": 1, "continue_as": 0}, \
+        "a stack of sources is shuffled together (1 Dec 2026)"
     assert by["Artist + Guests"]["settings"]["TOP_TRACKS_COUNT"] == "12", "Artist + Guests's own count, over the standard's"
     assert by["Artist + Guests"]["made"] == "headliner"
     assert by["Artist + Guests"]["configs"][0]["settings"]["SIMILAR_ARTIST_LIMIT"] == "5", "and its guests from Similar Artists"
@@ -294,7 +295,7 @@ def test_add_starts_from_a_button_of_the_same_kind(app):
     items = buttons.load()
     assert items[-1]["name"] == "Sunday Guests" and items[-1]["id"] == new["id"]
     assert [c["kind"] for c in buttons.configs(items[-1])] == ["top", "artists"] and items[-1]["filters"] == ["abc"]
-    assert items[-1]["mix"]["combine"] == "alternate", "a copy keeps the configs and the Mix"
+    assert items[-1]["mix"]["drift_from"] == head["mix"]["drift_from"], "a copy keeps the configs and the Mix"
     assert not items[-1]["standard"]
     plain = buttons.add("  ", "tracks", "no-such-id")   # no name: the kind's; nothing to copy: the standard one's
     assert plain["name"] == "Track Matching" and plain["settings"] == buttons.standard("tracks")["settings"]
