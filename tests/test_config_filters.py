@@ -29,18 +29,17 @@ def test_a_playlist_saved_before_gives_every_config_its_filters(app):
     assert buttons.describe(buttons.get(guests["id"])).endswith("Filters")
 
 
-def test_each_config_builds_under_its_own_filters_and_used_by_names_the_config(app, monkeypatch):
+def test_a_stack_builds_every_source_under_the_playlists_filters_and_used_by_names_it(app, monkeypatch):
+    """1 Dec 2026: a playlist's library filters are one list for all its sources (each config's own from 2 Nov)."""
     import buttons
     import filters
     e = app.engine
     f = add_filter(app)
     guests = next(b for b in buttons.load() if b["name"] == "Artist + Guests")
-    buttons.set_filters(guests["id"], [], 0)
-    buttons.set_filters(guests["id"], [f["id"]], 1)
-    guests = buttons.get(guests["id"])
-    assert buttons.configs(guests)[0]["filters"] == [] and buttons.configs(guests)[1]["filters"] == [f["id"]]
-    assert filters.used_by(f["id"]) == ["Artist + Guests (config 2)"]
-    assert buttons.describe(guests).endswith("Filters"), "said even when only a later config has them"
+    guests = buttons.set_stack_filters(guests["id"], [f["id"]])
+    assert [c["filters"] for c in buttons.configs(guests)] == [[f["id"]]] * 2
+    assert filters.used_by(f["id"]) == ["Artist + Guests"], "named once"
+    assert buttons.describe(guests).endswith("Filters")
     seen = []
 
     def fake(report=print, seed_info=None, **kw):
@@ -50,7 +49,7 @@ def test_each_config_builds_under_its_own_filters_and_used_by_names_the_config(a
         monkeypatch.setattr(e, buttons.BUILDERS[kind], fake)
     monkeypatch.setattr(e, "combine_finish", lambda *a, **k: None)
     buttons.run(guests, report=app.Lines(), seed_info=e.typed_seed_info("The Beatles", ""))
-    assert seen == [[], [f["id"]]], "the hosts from the whole library, the guests under the filter"
+    assert seen == [[f["id"]], [f["id"]]], "the hosts and the guests under the playlist's filter"
     # a single-config playlist: Used by names it plainly, and a new config starts with the first's filters
     artists = buttons.standard("artists")
     buttons.set_filters(artists["id"], [f["id"]])

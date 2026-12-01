@@ -81,14 +81,12 @@ def test_no_starts_as_a_copy_of_the_main_filter_and_yes_keeps_the_ticks(app):
     assert buttons.configs(buttons.get(artists["id"]))[0]["filters"] == [other], "back as they were left"
 
 
-def test_each_config_builds_under_the_main_filter_or_its_own(app, monkeypatch):
+def test_a_stack_builds_under_the_main_filter_or_the_playlists_own(app, monkeypatch):
     import buttons
     import filters
     e = app.engine
     main, other = add_filter("Old Stuff", every=True), add_filter("Not Main")
     guests = next(b for b in buttons.load() if b["name"] == "Artist + Guests")
-    buttons.set_use_main(guests["id"], False, 1)
-    buttons.set_filters(guests["id"], [other], 1)
     seen = []
 
     def fake(report=print, seed_info=None, **kw):
@@ -98,8 +96,12 @@ def test_each_config_builds_under_the_main_filter_or_its_own(app, monkeypatch):
         monkeypatch.setattr(e, buttons.BUILDERS[kind], fake)
     monkeypatch.setattr(e, "combine_finish", lambda *a, **k: None)
     buttons.run(buttons.get(guests["id"]), report=app.Lines(), seed_info=e.typed_seed_info("The Beatles", ""))
-    assert seen == [[main], [other]], "the hosts under the Main Filter, the guests under their own"
-    assert filters.used_by(other) == ["Artist + Guests (config 2)"]
+    assert seen == [[main], [main]], "every source under the Main Filter"
+    del seen[:]
+    buttons.set_stack_filters(guests["id"], [other])   # the playlist's own ticks, one list for all its sources
+    buttons.run(buttons.get(guests["id"]), report=app.Lines(), seed_info=e.typed_seed_info("The Beatles", ""))
+    assert seen == [[other], [other]], "and under its own, once it has them"
+    assert filters.used_by(other) == ["Artist + Guests"]
     used = filters.used_by(main)
     on_main = sum(1 for b in buttons.load() if any(filters.MAIN in l for l in lists(b)))
     assert used == [f"the Main Filter ({on_main} playlists)"], "how many playlists that is, and not the one on its own ticks"

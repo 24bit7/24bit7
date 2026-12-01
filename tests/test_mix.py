@@ -173,7 +173,7 @@ def test_drift_runs_from_the_named_config_only(app, monkeypatch):
     assert seen == {"tracks": "0", "artists": "1"}, seen
 
 
-def test_the_whole_playlist_settings_are_the_first_configs_for_every_config(app, monkeypatch):
+def test_the_playlists_one_set_of_filters_applies_to_every_config(app, monkeypatch):
     import os
     import buttons
     e = app.engine
@@ -193,7 +193,8 @@ def test_the_whole_playlist_settings_are_the_first_configs_for_every_config(app,
     buttons.run(buttons.get(b["id"]), report=app.Lines(), seed_info=seed(app))
     assert seen["SKIP_PLAYED_ARTISTS"] == "1" and seen["SKIP_PLAYED_ARTISTS_DAYS"] == "9", "config 1's Skip played, as shown"
     assert seen["LONG_CLOSER_MINUTES_ARTISTS"] == "11"
-    assert seen["DEEP_CUTS_ARTISTS"] == "off", "Top Tracks has no Deep Cuts, so the hidden one stays off"
+    assert seen["DEEP_CUTS_ARTISTS"] == "spaced", \
+        "Top Tracks has no Deep Cuts, so they're the first source's that has them (1 Dec 2026; off before)"
     assert seen["NONSTOP_ARTISTS"] == "1" and seen["DRIFT_ARTISTS"] == "1", "Non-stop and Drift follow the Mix, not config 1"
 
 

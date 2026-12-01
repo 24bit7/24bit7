@@ -110,8 +110,8 @@ def test_a_stack_that_already_agreed_is_marked_without_a_word(app):
     assert not app.printed.has("shuffled together now"), app.printed.text()
 
 
-def test_deep_cuts_stays_off_for_the_rest_when_the_first_source_has_none(app):
-    """As whole_playlist_settings always had it: Artist's Top Tracks first means no Deep Cuts for the playlist."""
+def test_deep_cuts_stays_off_at_the_upgrade_when_the_first_source_has_none(app):
+    """Until 1 Dec 2026 Artist's Top Tracks first meant no Deep Cuts for the playlist, so the upgrade keeps it so."""
     import buttons
     b = stack(app, "top", "artists")
     buttons.set_config_settings(b["id"], 1, dict(b["configs"][0]["settings"], DEEP_CUTS_ARTISTS="deep"))
@@ -121,3 +121,36 @@ def test_deep_cuts_stays_off_for_the_rest_when_the_first_source_has_none(app):
     b = buttons.set_whole(b["id"], {"DEEP_CUTS_{G}": "deep", "DEEP_CUTS_{G}_SHARE": "30"})
     assert [s.get(k) for s, k in zip(settings_of(b), ("DEEP_CUTS_ARTISTS", "DEEP_CUTS_TRACKS"))] == ["deep", "deep"]
     assert b["configs"][0]["settings"]["DEEP_CUTS_TRACKS_SHARE"] == "30"
+
+
+def test_a_family_belongs_to_the_first_source_that_has_it(app):
+    """The page draws a filter once, from its owner; a save by another source's page never puts the old value back."""
+    import buttons
+    b = stack(app, "top", "artists", "tracks")
+    cfgs = buttons.configs(b)
+    assert buttons.stack_owner(cfgs, "MATCH_TEMPO_{G}") == 1, "Top Tracks has no Match Tempo"
+    assert buttons.stack_owner(cfgs, "SKIP_PLAYED_{G}") == 0 and buttons.stack_owner(cfgs, "DEEP_CUTS_{G}") == 1
+    assert "MATCH_TEMPO_TRACKS" in buttons.not_owned(b, 2) and "MATCH_TEMPO_ARTISTS" not in buttons.not_owned(b, 1)
+    assert {"SKIP_PLAYED_ARTISTS", "SKIP_PLAYED_ARTISTS_DAYS"} <= buttons.not_owned(b, 1)
+    buttons.set_config_settings(b["id"], 1, dict(cfgs[1]["settings"], MATCH_TEMPO_ARTISTS="strict", DEEP_CUTS_ARTISTS="spaced"))
+    b = buttons.spread(b["id"])
+    assert b["configs"][1]["settings"]["MATCH_TEMPO_TRACKS"] == "strict"
+    assert b["configs"][1]["settings"]["DEEP_CUTS_TRACKS"] == "spaced"
+    assert buttons.stack_settings(buttons.configs(b), "tracks")["MATCH_TEMPO_TRACKS"] == "strict"
+    assert "MATCH_TEMPO_TOP" not in buttons.stack_settings(buttons.configs(b), "top")
+
+
+def test_a_stack_builds_every_source_under_the_first_sources_library_filters(app, monkeypatch):
+    import buttons
+    e = app.engine
+    seen = []
+    monkeypatch.setattr(e, buttons.BUILDERS["artists"], lambda report=print, seed_info=None, **k: seen.append(list(e.FILTER_IDS or [])))
+    monkeypatch.setattr(e, buttons.BUILDERS["tracks"], lambda report=print, seed_info=None, **k: seen.append(list(e.FILTER_IDS or [])))
+    monkeypatch.setattr(e, "combine_finish", lambda *a, **k: None)
+    import filters
+    f = filters.blank("Stereo")
+    filters.save(filters.load() + [f])
+    b = stack(app, "artists", "tracks")
+    buttons.set_filters(b["id"], [f["id"]], 0)   # as an older page could leave it: the second source on the Main Filter
+    buttons.run(buttons.get(b["id"]), report=app.Lines(), seed_info=app.engine.typed_seed_info("The Beatles", "Something"))
+    assert len(seen) == 2 and seen[0] == seen[1] and f["id"] in seen[0], seen

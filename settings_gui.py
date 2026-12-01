@@ -2103,7 +2103,7 @@ class SettingsTab(tk.Frame):
         whole.grid(row=inner.grid_size()[1], column=0, sticky="ew")
         whole.grid_columnconfigure(0, weight=1)
         places = {}
-        for title in WHOLE_SECTIONS:
+        for title in ("Filters",) + WHOLE_SECTIONS:   # Filters first: one list for the playlist's sources (1 Dec 2026)
             places[title] = tk.Frame(whole)
             places[title].grid(row=len(places), column=0, sticky="ew")
             places[title].grid_columnconfigure(0, weight=1)
@@ -2127,9 +2127,9 @@ class SettingsTab(tk.Frame):
                 if n == mix["continue_as"]:
                     parts.add("Non-stop")
                 self._fill_playlist(block, p, kind, parts=parts, where_=places)
-            self._config_filters(block, button, n)
             resyncs.append(p.resync)
             self._sync_moderator_box(p)
+        self._config_filters(places["Filters"], button, 0)   # the playlist's library filters, for every source
         pages[0][0].resync = lambda: [r() for r in resyncs]
         tabs.use_fonts(right)   # the page's tick boxes, dropdowns and number boxes
         self._refresh_key_marks()
@@ -2623,8 +2623,15 @@ class SettingsTab(tk.Frame):
     def _use_main_changed(self, n, yes):
         if self._button_id:
             buttons.set_use_main(self._button_id, yes, n)
+            self._one_list_of_filters()
             self._button_filters_refresh()
             self._buttons_changed()
+
+    def _one_list_of_filters(self):
+        """A playlist's library filters are one list for all its sources (1 Dec 2026): the first's goes to the rest."""
+        b = buttons.get(self._button_id)
+        if b is not None and not buttons.is_radio(b) and b.get("configs"):
+            buttons.set_stack_filters(b["id"], b.get("filters") or [])
 
     def _button_filters_refresh(self):
         """A change of Use Main Filter, or of the filters themselves: every config's lines on the open page follow."""
@@ -2638,6 +2645,7 @@ class SettingsTab(tk.Frame):
     def _config_filters_changed(self, n):
         if self._button_id:
             buttons.set_filters(self._button_id, [fid for fid, var in self._button_filter_vars[n].items() if var.get()], n)
+            self._one_list_of_filters()
             self._buttons_changed()
 
     def _save_button_page(self, p):
@@ -2665,12 +2673,15 @@ class SettingsTab(tk.Frame):
         # laid over what the config has: a setting with no control on the page stays as it was
         cfg = buttons.configs(p.button)[index]
         settings = dict(cfg.get("settings") or {})
-        settings.update({k: v for k, v in values.items() if k in buttons.KIND_KEYS[kind]})
+        # the playlist's one set of filters (1 Dec 2026): a family is drawn once, by the first source that has it.
+        # This page built the others' out of sight, so it leaves those alone, then the owners' are spread to all.
+        theirs = buttons.not_owned(p.button, index)
+        settings.update({k: v for k, v in values.items() if k in buttons.KIND_KEYS[kind] and k not in theirs})
         buttons.set_config_settings(p.button["id"], index, settings)
-        if index == 0:
-            p.button["settings"] = settings
-        else:
-            p.button["configs"][index - 1]["settings"] = settings
+        saved = buttons.spread(p.button["id"]) if len(buttons.configs(p.button)) > 1 else buttons.get(p.button["id"])
+        p.button["settings"] = saved["settings"]
+        p.button["configs"] = saved["configs"]
+        settings = buttons.configs(saved)[index]["settings"]
         env = {k: v for k, v in values.items() if k in buttons.GLOBAL_KEYS}   # Say why in the room: one for all
         if p.button.get("standard") and index == 0:
             env.update(settings)

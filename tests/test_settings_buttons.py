@@ -361,7 +361,7 @@ def test_use_main_filter_on_the_page_and_edit_filters_goes_to_the_filters_tab(ap
     ui.pump(0.4)
     texts = labels(page)
     assert "Applies on" not in texts and "Active filters" not in texts
-    assert "Used by: Artist + Guests (config 1)" in texts, texts   # filters are each config's (2 Nov 2026)
+    assert "Used by: Artist + Guests" in texts, texts   # one list for a playlist's sources (1 Dec 2026)
     assert s._open_filters() is page, "asked for again, it's the same page"
     pick_button(ui, "Artist + Guests")
     ui.pump(0.2)

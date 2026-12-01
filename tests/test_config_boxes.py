@@ -1,6 +1,7 @@
 """
 Each config is a box (Ben, 2 Nov 2026): a bordered frame with its header, Sources across in one row,
-Must agree on its own row, Playlist Selection, and Filters at the end, each config's own.
+Must agree on its own row and Playlist Selection. Filters were at the end of each box, each config's own,
+until 1 Dec 2026: a playlist's library filters are one list for all its sources, in one strip under the boxes.
 """
 
 import tkinter as tk
@@ -10,7 +11,7 @@ from test_gui import ui  # noqa: F401  (the GUI fixture)
 from test_settings_buttons import pick_button, walk, labels
 
 
-def test_each_config_is_a_bordered_box_with_sources_across_and_its_own_filters(app, ui):
+def test_each_config_is_a_bordered_box_with_sources_across_and_the_playlist_has_one_filters_strip(app, ui):
     import buttons
     import filters
     from tabs import PALETTE
@@ -19,29 +20,28 @@ def test_each_config_is_a_bordered_box_with_sources_across_and_its_own_filters(a
     pick_button(ui, "Artist + Guests")
     s = ui.settings
     ui.pump(0.3)
-    assert sorted(s._button_filter_rows) == [0, 1], "a Filters strip per config"
-    blocks = [row for row in s._button_filter_rows.values()]
-    for row in blocks:
-        box = row
-        while box is not None and not (isinstance(box, tk.Frame) and str(box.cget("highlightbackground")) == PALETTE["button_fg"]
-                                       and int(box.cget("highlightthickness")) >= 1):
-            box = box.master
-        assert box is not None, "the Filters strip sits inside the config's bordered box"
-    assert not [w for w in walk(s._button_filter_rows[1]) if isinstance(w, ttk.Checkbutton)], "on the Main Filter: no ticks"
-    s._button_filter_rows[1].use_main.set("No")   # filters of its own, which start as the Main Filter's
-    s._button_filter_rows[1].choice.event_generate("<<ComboboxSelected>>")
+    assert sorted(s._button_filter_rows) == [0], "one Filters strip for the playlist, whatever its configs"
+    strip = s._button_filter_rows[0]
+    boxes = [w for w in walk(s._button_inner) if isinstance(w, tk.Frame) and int(w.cget("highlightthickness")) >= 1
+             and str(w.cget("highlightbackground")) == PALETTE["button_fg"] and w.winfo_manager() == "grid"
+             and w.master is s._button_inner]
+    assert len(boxes) == 2, "a bordered box per config"
+    assert strip.winfo_rooty() > max(b.winfo_rooty() + b.winfo_height() for b in boxes) - 2, "under the configs' boxes"
+    assert not [w for w in walk(strip) if isinstance(w, ttk.Checkbutton)], "on the Main Filter: no ticks"
+    strip.use_main.set("No")   # filters of its own, which start as the Main Filter's
+    strip.choice.event_generate("<<ComboboxSelected>>")
     ui.pump(0.3)
-    ticks = {w.cget("text"): w for w in walk(s._button_filter_rows[1]) if isinstance(w, ttk.Checkbutton)}
+    ticks = {w.cget("text"): w for w in walk(s._button_filter_rows[0]) if isinstance(w, ttk.Checkbutton)}
     assert sorted(ticks) == sorted(["Stereo", "Skipped Tracks   (off)", "Long Tracks   (off)"]), list(ticks)
     assert ticks["Skipped Tracks   (off)"].instate(["selected"]) and not ticks["Stereo"].instate(["selected"])
     ticks["Stereo"].invoke()
     ui.pump(0.3)
     guests = next(b for b in buttons.load() if b["name"] == "Artist + Guests")
     hosts, their_guests = buttons.configs(guests)
-    assert buttons.uses_main(hosts), "the first config is left on the Main Filter"
-    assert not buttons.uses_main(their_guests) and f["id"] in their_guests["filters"], "ticked on the second config only"
-    assert set(their_guests["filters"]) == {f["id"], *filters.main_ids()}, "its own ticks, the Main Filter's among them"
-    assert filters.used_by(f["id"]) == ["Artist + Guests (config 2)"]
+    assert not buttons.uses_main(hosts) and not buttons.uses_main(their_guests), "the playlist's own ticks, for both sources"
+    assert set(hosts["filters"]) == set(their_guests["filters"]) == {f["id"], *filters.main_ids()}, \
+        "its own ticks, the Main Filter's among them"
+    assert filters.used_by(f["id"]) == ["Artist + Guests"]
     # the sources read across: every tick of the first config's Sources on one line
     pick_button(ui, "Similar Artists")
     page = ui.settings._button_inner

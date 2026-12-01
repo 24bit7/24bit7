@@ -276,7 +276,8 @@ def set_use_main(button_id, yes, index=0):
 # each family below is a switch and the values that go with it, kept under every config's own kind's keys
 # (MATCH_TEMPO_ARTISTS, MATCH_TEMPO_TRACKS) so a config still builds from its own settings alone. set_whole
 # writes a family to every config that has it; sync_stack makes a playlist from before agree with itself.
-# "first": the first config's was already the rule at build time (whole_playlist_settings), so it still is.
+# "first": the first config's was the rule at build time until then (Deep Cuts off when it had none), so a
+# playlist from before keeps building the same. From here on a family is its owner's (stack_owner).
 # "on": each config ran its own until now, so the first config with it switched on gives it to the rest.
 STACK_FAMILIES = [
     ("SKIP_PLAYED_{G}", ["SKIP_PLAYED_{G}_DAYS"], "first"),
@@ -355,6 +356,60 @@ def sync_stack(b):
             c["filters"] = list(b.get("filters") or [])
             changed = True
     return changed
+
+
+def stack_owner(cfgs, switch):
+    """
+    Which of a playlist's configs a family belongs to on its page: the first whose kind has it. The page draws the
+    family once, from that config, and its save is spread to the rest (spread). None when no config has it.
+    """
+    return next((i for i, c in enumerate(cfgs) if switch.format(G=c["kind"].upper()) in KIND_KEYS[c["kind"]]), None)
+
+
+def owned_values(cfgs):
+    """The playlist's one set as its page has it, {key with {G} in it: value}: each family from its owner."""
+    out = {}
+    for switch, others, _rule in STACK_FAMILIES:
+        i = stack_owner(cfgs, switch)
+        if i is None:
+            continue
+        g = cfgs[i]["kind"].upper()
+        for tmpl in [switch] + others:
+            if tmpl.format(G=g) in cfgs[i]["settings"]:
+                out[tmpl] = cfgs[i]["settings"][tmpl.format(G=g)]
+    return out
+
+
+def not_owned(button, index):
+    """
+    The keys of config `index` that belong to a family another config owns. Its page builds them out of sight, so
+    its save must leave them alone or it would put back what the owner's page changed.
+    """
+    cfgs = configs(button)
+    if not 0 <= index < len(cfgs):
+        return set()
+    g, out = cfgs[index]["kind"].upper(), set()
+    for switch, others, _rule in STACK_FAMILIES:
+        owner = stack_owner(cfgs, switch)
+        if owner is not None and owner != index:
+            out |= {tmpl.format(G=g) for tmpl in [switch] + others}
+    return out
+
+
+def stack_settings(cfgs, kind):
+    """The playlist's one set as `kind`'s own keys, for a config of a stack at build time."""
+    return {tmpl.format(G=kind.upper()): value for tmpl, value in owned_values(cfgs).items()
+            if tmpl.format(G=kind.upper()) in KIND_KEYS[kind]}
+
+
+def spread(button_id):
+    """A page of the playlist saved: each family goes from its owner to every other source that has it. Returns the playlist."""
+    items = load()
+    for b in items:
+        if b["id"] == button_id and b.get("kind") is not None and not is_radio(b) and b.get("configs"):
+            _lay_whole(b, owned_values(configs(b)))
+    save(items)
+    return get(button_id)
 
 
 def set_whole(button_id, values):
@@ -1616,32 +1671,6 @@ def _run_one(button, kind, settings, filters, report, seed_info, build, extra_fi
         engine.use_profile(previous or None)
 
 
-def whole_playlist_settings(first, kind):
-    """
-    The first config's whole-playlist settings (Skip played, Hidden Tracks, If All Else Fails, Run After
-    Building, Deep Cuts) as `kind`'s keys, for a later config of a mix. Non-stop and Drift aren't among
-    them: those follow the Mix's Continue as and Drift from. Deep Cuts goes off when the first config
-    has none (Artist's Top Tracks).
-    """
-    g0, g = first["kind"].upper(), kind.upper()
-    out = {}
-    for tmpl in _EACH:
-        if tmpl.startswith("NONSTOP_"):
-            continue
-        k0, k = tmpl.format(G=g0), tmpl.format(G=g)
-        if k in KIND_KEYS[kind] and k0 in first["settings"]:
-            out[k] = first["settings"][k0]
-    for tmpl in ("DEEP_CUTS_{G}", "DEEP_CUTS_{G}_SHARE"):
-        k0, k = tmpl.format(G=g0), tmpl.format(G=g)
-        if k in KIND_KEYS[kind]:
-            if k0 in KIND_KEYS[first["kind"]]:
-                if k0 in first["settings"]:
-                    out[k] = first["settings"][k0]
-            elif tmpl == "DEEP_CUTS_{G}":
-                out[k] = "off"
-    return out
-
-
 def _run_mix(button, cfgs, report, seed_info, extra_filters, options):
     """
     A playlist of two or more configs: the same seed for each, built one after another. The
@@ -1662,8 +1691,8 @@ def _run_mix(button, cfgs, report, seed_info, extra_filters, options):
             engine.check_cancelled()
             engine.COMBINE_INDEX = i
             settings = dict(cfg["settings"])
-            if i:   # the sections shown for the whole playlist are the first config's: they apply to every config
-                settings.update(whole_playlist_settings(cfgs[0], cfg["kind"]))
+            # the playlist's one set of filters (1 Dec 2026): each from the first source that has it, for every source
+            settings.update(stack_settings(cfgs, cfg["kind"]))
             if i != mix["drift_from"]:
                 settings[f"DRIFT_{cfg['kind'].upper()}"] = "0"
             report(t("Config {n} of {total}: {kind}", n=i + 1, total=len(cfgs), kind=t(KIND_LABELS[cfg["kind"]])))
@@ -1678,8 +1707,8 @@ def _run_mix(button, cfgs, report, seed_info, extra_filters, options):
                     opts.pop(key, None)
             engine.HOSTS_PLAYED = bool(i) and cfgs[0]["kind"] == "top"
             try:
-                _run_one(button, cfg["kind"], settings, cfg.get("filters") or [], report, seed_info, None,
-                         extra_filters, opts)
+                _run_one(button, cfg["kind"], settings, cfgs[0].get("filters") or [], report, seed_info, None,
+                         extra_filters, opts)   # one list of library filters for the stack: the first source's
             finally:
                 engine.HOSTS_PLAYED = False
         by_config = {}

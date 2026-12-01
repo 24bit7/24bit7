@@ -360,7 +360,7 @@ def test_set_settings_keeps_only_the_kinds_keys_and_filters_say_who_uses_them(ap
     assert filters.used_by(f["id"]) == []
     buttons.set_filters(head["id"], [f["id"]])
     assert buttons.get(head["id"])["filters"] == [f["id"]]
-    assert filters.used_by(f["id"]) == ["Artist + Guests (config 1)"], "filters are each config's (2 Nov 2026): a mix names the config"
+    assert filters.used_by(f["id"]) == ["Artist + Guests"], "a playlist's filters are one list for its sources (1 Dec 2026): named once"
     assert "Artist + Guests" in [b["name"] for b in buttons.shown()], "every button is on the Play tab (2 Nov 2026)"
     buttons.set_filters("no-such-id", [f["id"]])
     assert len(buttons.load()) == 6

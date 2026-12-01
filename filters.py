@@ -176,13 +176,13 @@ def save(items):
 
 def used_by(filter_id):
     """
-    [playlist names] with this filter ticked, for Edit Filters' Used by line. Filters are each
-    config's own (2 Nov 2026): a playlist of several configs names the config, "Artist + Guests (config 2)".
+    [playlist names] with this filter ticked, for Edit Filters' Used by line. A playlist's library filters are
+    one list for all its sources (1 Dec 2026; each config's own from 2 Nov), so a playlist is named once.
     """
     import buttons
     out, on_main, held = [], 0, []
     for b in buttons.load():
-        cfgs = buttons.configs(b) or ([{"filters": b.get("filters") or []}] if buttons.is_radio(b) else [])
+        cfgs = buttons.configs(b)[:1] or ([{"filters": b.get("filters") or []}] if buttons.is_radio(b) else [])
         held.append((b, cfgs))
         on_main += any(MAIN in cfg["filters"] for cfg in cfgs)
     if next((x for x in load() if x["id"] == filter_id and x.get("every")), None):
@@ -191,7 +191,7 @@ def used_by(filter_id):
     for b, cfgs in held:
         for i, cfg in enumerate(cfgs):
             if MAIN not in cfg["filters"] and filter_id in cfg["filters"]:
-                out.append(b["name"] if len(cfgs) == 1 else t("{name} (config {n})", name=b["name"], n=i + 1))
+                out.append(b["name"])
     return list(dict.fromkeys(out))   # Radio's filters are one set: named once
 
 
