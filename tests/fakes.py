@@ -414,6 +414,8 @@ class FakeWeb:
         self.plays = {}                 # artist -> Last.fm play counts for its top tracks, in order (else even)
         self.acr_miss = set()           # (artist, title) ListenBrainz's own lookup can't find
         self.discography = {}           # artist -> [(album, release date, record type, [track titles])] on Deezer
+        self.radio = {}                 # artist -> its Deezer radio, a list of (artist, title) per asking (the last
+                                        # one repeats); an artist not here gets a radio made from the fake's own lists
         self.tidal_login = {"challenge": None, "code": "good-code", "refresh": "fake-refresh",
                             "refresh_ok": True}   # the fake Tidal account sign-in
         lib_artists = []
@@ -507,9 +509,18 @@ class FakeWeb:
                         if self._album_id(name, i) == int(m.group(1)):
                             return Resp(data={"data": [] if empty else [{"title": x} for x in titles]})
                 return Resp(data={"error": {"message": "no such album (fake)"}})
-            m = re.match(r"/artist/(\d+)/(related|top)", path)
+            m = re.match(r"/artist/(\d+)/(related|top|radio)", path)
             if m:
                 name = self._deezer_name(int(m.group(1)))
+                if m.group(2) == "radio":   # songs, not artists: two of the artist's own, three by each similar artist
+                    asks = self.radio.get(name)
+                    if asks is not None:
+                        n = sum(1 for c in self.calls if c[0] == "deezer" and c[1] == path)   # this asking included
+                        pairs = asks[min(n, len(asks)) - 1] if asks else []
+                    else:
+                        pairs = [(name, x) for x in self.top_tracks(name)[:2]] + \
+                                [(a, x) for a in self.similar_artists(name) for x in self.top_tracks(a)[:3]]
+                    return Resp(data={"data": [] if empty else [{"artist": {"name": a}, "title": x} for a, x in pairs]})
                 if m.group(2) == "related":
                     names = [] if empty else self.similar_artists(name)[::-1][:int(params.get("limit", 20))]
                     return Resp(data={"data": [{"name": n} for n in names]})

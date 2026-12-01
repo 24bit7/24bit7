@@ -2875,6 +2875,56 @@ def deezer_top_tracks(artist_name, limit=10):
         return []
 
 
+# --- Deezer Radio (1 Dec 2026): an artist's radio, which gives songs rather than artists ---------------
+# Last.fm's API went behind Pro on 1 Dec 2026. Deezer's related artists stop at twenty; its artist radio reaches
+# further: about a hundred songs each time it's asked, by fifty or so artists, and a different hundred each time.
+# Measured that day over 110 of Ben's seed artists: four askings named a median of 197 songs, 79 of them owned.
+# Deezer has no radio for a track or an album, so this is an Artist Matching source only.
+DEEZER_RADIO = "deezer_radio"
+DEEZER_RADIO_NAME = "Deezer Radio"
+DEEZER_RADIO_ASKS = (2, 4)     # times one artist's radio is asked in a build: at least, and at most
+DEEZER_RADIO_SHARED = (1, 2)   # the same when several artists seed (a sample of Playing Now, a multi-value artist)
+
+
+def deezer_radio(artist_name):
+    """
+    One asking of an artist's radio on Deezer: [(artist, title)] as given, about a hundred. [] when Deezer doesn't
+    know the artist, has no radio for them, or didn't answer (said, and noted against the build). Never cached:
+    a different answer each time is the point.
+    """
+    artist_id = deezer_artist_id(artist_name, verbose=True)
+    if not artist_id:
+        debug(f"Deezer Radio: no artist match for {artist_name}")
+        return []
+    try:
+        data = _deezer_json(f"https://api.deezer.com/artist/{artist_id}/radio", {"limit": 100})
+        return [((row.get("artist") or {}).get("name") or "", row.get("title") or "")
+                for row in data.get("data") or [] if isinstance(row, dict)]
+    except Exception as e:
+        no_answer(DEEZER_RADIO_NAME, "  " + t("Problem: Deezer didn't answer for {artist_name}'s radio ({e}).",
+                                              artist_name=artist_name, e=e))
+        return []
+
+
+def deezer_radio_similar(artist_name, limit=20):
+    """
+    Deezer Radio as a list of artists, for the places that need one (a Drift round, a blend with other sources):
+    the artists in two askings of the radio, those with the most songs first, the seed artist left out.
+    """
+    counts, order, seed = {}, [], artist_key(artist_name)
+    for _ in range(DEEZER_RADIO_ASKS[0]):
+        for artist, _title in deezer_radio(artist_name):
+            name = canonicalise_conjunction(artist)
+            k = artist_key(name)
+            if not name or k == seed:
+                continue
+            if k not in counts:
+                counts[k] = [name, 0]
+                order.append(k)
+            counts[k][1] += 1
+    return [counts[k][0] for k in sorted(order, key=lambda k: -counts[k][1])][:limit]
+
+
 DISCOGRAPHY_MOST = 40   # albums and EPs read for one artist, oldest first: a few seconds at most
 
 
@@ -4619,6 +4669,9 @@ PROVIDERS = {
     "tidal":        ("Tidal",        tidal_similar,        tidal_top_tracks),
     "youtube":      ("YouTube",      youtube_similar,      None),
 }
+# Sources that give songs, not artists (Deezer Radio, 1 Dec 2026). Ticked alone, the build takes the songs as
+# they come (create_deezer_radio_playlist); anywhere a list of artists is needed, the artists behind the songs.
+SONG_SOURCES = {DEEZER_RADIO: (DEEZER_RADIO_NAME, deezer_radio_similar, None)}
 
 
 # --- Missing keys, said out loud ----------------------------------------------
@@ -4713,6 +4766,8 @@ def sources_from_settings(names, setting_name):
             if not source_has_key(name, purpose):
                 continue   # ticked but no key: skipped here, named by report_missing_keys
             chosen.append(PROVIDERS[name])
+        elif name in SONG_SOURCES and setting_name != "TOP_TRACK_SOURCES":
+            chosen.append(SONG_SOURCES[name])
         else:
             print(t("Note: unknown source '{name}' in the setting {setting_name}, so it's ignored. Valid: {items}", name=name, setting_name=setting_name, items=', '.join(PROVIDERS)))
     if not chosen:
@@ -7884,6 +7939,203 @@ def inner_circle_tracks(circle, agree, report):
     return candidates, agree
 
 
+def deezer_radio_only():
+    """True when Deezer Radio is the only Similar Artists source ticked: the build takes its songs as they come."""
+    return [s for s in SIMILAR_SOURCES if s in PROVIDERS or s in SONG_SOURCES] == [DEEZER_RADIO]
+
+
+def _radio_ranked(heard):
+    """One artist's radio over several askings: the songs named most often first, then as first heard."""
+    counts, order = {}, []
+    for artist, title in heard:
+        ident = (artist_key(artist), clean_name(title))
+        if ident not in counts:
+            counts[ident] = [0, (artist, title)]
+            order.append(ident)
+        counts[ident][0] += 1
+    return [counts[i][1] for i in sorted(order, key=lambda i: -counts[i][0])]
+
+
+def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, seed_tracks, target, per_artist, label,
+                                 session_seed):
+    """
+    Artist Matching with Deezer Radio as its only source (Ben, 1 Dec 2026: "Yes, build step one"). Called by
+    create_similar_playlist once the seed is settled, in place of the artist list and each artist's top tracks:
+      1. Each seed artist's radio is asked at least twice (once each when several artists seed), and again, up
+         to four times (twice), while the songs you own would not yet give a choice.
+      2. The songs named most often come first, the seeds taking turns. Each is looked up in the library and
+         logged to the session, hit or miss, until there are twice as many as wanted.
+      3. The playlist is picked from those at random, the earlier the more likely, at most per_artist by one
+         artist, the seed artist included. Match Tempo, Skip Tracks Played, the filters, the Moderator, Deep
+         Cuts, Drift and the fast start all work as for any Artist Matching build.
+    target 0: no limit, so everything owned from the first askings, in the same per-artist allowance.
+    sampled: the seeds are artists sampled from Playing Now (pn_keys, its tracks, are left out).
+    """
+    import library   # here rather than at the top: library imports engine
+    report("  " + (t("Deezer Radio is the only source ticked: songs from the artist's radio, at most {per} by one "
+                     "artist (target {target} tracks).", per=per_artist, target=target) if target else
+                   t("Deezer Radio is the only source ticked: songs from the artist's radio, at most {per} by one "
+                     "artist (no limit on total tracks).", per=per_artist)))
+    session_id = session_start("similar", session_seed)
+    fast = FastStart(seed_info, report)
+    first_key = typed_seed_key(seed_info, seeds, session_id, report)
+    fast.play(first_key)
+    keep = [seed_info.get("FileKey"), first_key]
+    played = PlayedFilter("artists", keep=keep, report=report, filters=True)
+    tempo = TempoMatch("artists", keep, report)
+    drift = Drift("artists", target, session_id, report, per_artist=per_artist, exclude_keys=[*keep, *pn_keys],
+                  seed=label, played=played)
+    for seed in seeds:
+        drift.mark_seed(seed, "" if sampled else (seed_info.get("Name") or ""))
+    wanted = target + moderator_extra(target) if target else None   # extra, so what the Moderator removes is replaced
+    pool_size = wanted * VARIETY_POOL if wanted else None
+    use_stream = bool(output_streaming())
+    seed_keys = {artist_key(s) for s in seeds}
+    playing = "" if sampled else clean_name(seed_info.get("Name") or "")
+    heard = {seed: [] for seed in seeds}   # seed artist -> every (artist, title) its radio has given
+    owned = {}                             # (artist key, title) -> its library key or None, looked up once
+
+    def lookup(artist, title):
+        ident = (artist_key(artist), clean_name(title))
+        if ident not in owned:
+            owned[ident] = (find_jriver_key_by_track(artist, title) if use_stream
+                            else library.find_track_key(artist, title))
+        return owned[ident]
+
+    def in_turn():
+        """Every seed's songs, most often named first, the seeds taking turns; the playing track left out."""
+        lists, out, seen = [_radio_ranked(heard[s]) for s in seeds], [], set()
+        for i in range(max((len(songs) for songs in lists), default=0)):
+            for seed, songs in zip(seeds, lists):
+                if i >= len(songs):
+                    continue
+                artist, title = songs[i]
+                ident = (artist_key(artist), clean_name(title))
+                if ident in seen or (playing and ident[1] == playing and ident[0] in seed_keys):
+                    continue
+                seen.add(ident)
+                out.append((artist, title, seed))
+        return out
+
+    def enough(songs):
+        """True once the songs you own, in each artist's allowance, would give the choice wanted."""
+        if pool_size is None or use_stream:   # no limit, or nothing can be checked yet: the first askings do
+            return True
+        per, fit = {}, 0
+        for artist, title, _seed in songs:
+            key = lookup(artist, title)
+            owner = owner_key(artist, key) if key else None
+            if key and per.get(owner, 0) < per_artist * VARIETY_POOL:
+                per[owner] = per.get(owner, 0) + 1
+                fit += 1
+                if fit >= pool_size:
+                    return True
+        return False
+
+    least, most = DEEZER_RADIO_SHARED if len(seeds) > 1 else DEEZER_RADIO_ASKS
+    asked = 0
+    while asked < most:
+        check_cancelled()
+        got = 0
+        for seed in seeds:
+            songs = [(canonicalise_conjunction(a), normalise_punctuation(name)) for a, name in deezer_radio(seed)
+                     if a and name]
+            heard[seed] += songs
+            got += len(songs)
+        asked += 1
+        if not got or (asked >= least and enough(in_turn())):   # nothing came back: asking again won't help
+            break
+    songs = in_turn()
+    for seed in seeds:
+        if not heard[seed]:
+            report("  " + t("Note: Deezer Radio has no songs for {seed}.", seed=seed))
+    if songs:
+        report("  " + tn("Deezer Radio: {songs} songs by {artists} artists, from asking once.",
+                         "Deezer Radio: {songs} songs by {artists} artists, from asking {count} times.", asked,
+                         songs=len(songs), artists=len({artist_key(a) for a, _, _ in songs})))
+    if use_stream:   # Tidal is slow to ask, so only a little over what's wanted; the rest one by one if needed
+        ahead = (wanted or len(songs)) * (1 if output_is_tidal() else 2)
+        prefetch_youtube_ids([(a, name) for a, name, _ in songs[:ahead]])
+
+    keys, per, checked = [], {}, set()
+    if first_key:
+        keys.append(first_key)
+        per[artist_key(seeds[0])] = 1
+        drift.per[artist_key(seeds[0])] = 1
+    pool, pool_keys, pool_per = [], set(), dict(per)   # pool: (artist, title, key, sources, owner), best first
+    for artist, title, seed in songs:
+        if pool_size is not None and len(keys) + len(pool) >= pool_size:
+            break
+        ident = (artist_key(artist), clean_name(title))
+        if pool_per.get(ident[0], 0) >= per_artist * VARIETY_POOL:
+            continue
+        checked.add(ident)
+        key = lookup(artist, title)
+        session_log(session_id, artist, title, [DEEZER_RADIO_NAME], found=bool(key),
+                    seed=seed_tracks.get(artist_key(seed)))
+        if not key:
+            report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(False), artist=artist,
+                              title=title))
+            continue
+        owner = owner_key(artist, key)   # counted as tagged in the library
+        if key in keys or str(key) in pool_keys or str(key) in pn_keys \
+                or pool_per.get(owner, 0) >= per_artist * VARIETY_POOL:
+            continue
+        use = played.pick(key)   # may be another copy you own of the same song
+        if use and use not in keys and str(use) not in pool_keys and str(use) not in pn_keys:
+            pool.append((artist, title, use, [DEEZER_RADIO_NAME], owner))
+            pool_keys.add(str(use))
+            pool_per[owner] = pool_per.get(owner, 0) + 1
+            fast.play(use)
+            report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(True), artist=artist,
+                              title=title))
+    if tempo.mode == "prefer":   # the tempos closest to the seed's first
+        pool = tempo.order(pool, lambda item: item[2])
+    if wanted:
+        picks = pick_varied(pool, wanted - len(keys), per, per_artist, keep=fast.key)
+    else:
+        picks = pick_in_order(pool, len(pool), per, per_artist, keep=fast.key)
+    for artist, title, key, sources, owner in picks:
+        keys.append(key)
+        per[owner] = per.get(owner, 0) + 1
+        drift.note(artist, title, key, 1)
+    if songs:
+        report("  " + t("Suggested {candidates_count}, checked {checked_count}, {where_found} {value}.",
+                        candidates_count=len(songs), checked_count=len(checked), where_found=where_found(),
+                        value=len(pool)))
+    if len(picks) < len(pool):
+        report("  " + t("Picked {picks} of those {pool} at random, for variety.", picks=len(picks), pool=len(pool)))
+    drift.checked |= checked
+    drift.moderate(keys, [k for k in keys if k != first_key and str(k) != fast.key])
+
+    source_label = DEEZER_RADIO_NAME if songs else "none"
+    if not [k for k in keys if k != first_key]:   # nothing beyond the seed: Drift may pick it up
+        drift.rescue(keys)
+    queued = 0
+    if keys and all(k == first_key for k in keys) and fallback_on("artists") and not mix_active():
+        # only the seed track itself was found: If All Else Fails rather than a one-track playlist
+        played.done()
+        queued = if_all_else_fails("artists", seed_info, report,
+                                   why=N_("nothing was found beyond the seed track itself"))
+        if queued or FALLBACK_HANDLED:
+            session_finish(session_id, queued, sources=source_label, report=report)
+            return
+    if keys:
+        body = [k for k in keys if k != first_key]
+        random.shuffle(body)
+        keys = fast.lead(([first_key] if first_key else []) + body, first_key)[:target or None]
+        queued = finish_playlist(keys, drift, fast, seed_info, report)
+        played.done()
+        debug("Queue refreshed")
+    else:
+        played.done()
+        report(t("Problem: nothing suggested is {where_found}.", where_found=where_found(True)))
+        queued = send_mix_only(fast, seed_info, report)
+        if not queued:   # nothing found and no added playlist: If All Else Fails
+            queued = if_all_else_fails('artists', seed_info, report)
+    session_finish(session_id, queued, sources=source_label, report=report)
+
+
 def create_similar_playlist(report=print, seed_info=None, topup=False, playing_now=False):
     """
     Builds a playlist around the playing artist:
@@ -7968,6 +8220,10 @@ def create_similar_playlist(report=print, seed_info=None, topup=False, playing_n
             seed_tracks.setdefault(artist_key(a), f"{a} - {r['Name']}")
             seed_titles.setdefault(artist_key(a), r["Name"])
 
+    if deezer_radio_only():   # Deezer Radio on its own: its songs as they come, no artist list or top tracks
+        create_deezer_radio_playlist(report, seed_info, seeds, sample is not None, pn_keys, seed_tracks,
+                                     count if limited else 0, pick, label, session_seed)
+        return
     report_missing_keys(report, similar=True, top_tracks=True)
     target = count if limited else 0   # 0: no limit, and nothing for Drift to fill
     report("  " + (t("Per artist: top {pool} from sources, {pick} picked at random (target {target} tracks).", pool=pool,

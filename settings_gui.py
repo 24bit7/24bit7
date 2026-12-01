@@ -110,6 +110,9 @@ THANKS = [   # Settings > About > Thanks, and the README's Thanks section
 SOURCE_NAMES = [("ai", "AI"), ("deezer", "Deezer"),
                 ("lastfm", "Last.fm"), ("listenbrainz", "ListenBrainz"),
                 ("tidal", "Tidal"), ("youtube", "YouTube")]
+# Artist Matching's own list: Deezer Radio (1 Dec 2026) gives songs, not artists, so it's offered there alone,
+# and it's ticked by itself: ticking it unticks the others, and ticking another unticks it (one source a config)
+SIMILAR_SOURCE_NAMES = sorted(SOURCE_NAMES + [(engine.DEEZER_RADIO, engine.DEEZER_RADIO_NAME)], key=lambda s: s[1].lower())
 # YouTube suggests artists only, so it isn't offered as a top-track source
 TOP_SOURCE_NAMES = [s for s in SOURCE_NAMES if s[0] != "youtube"]
 # Sources that can suggest tracks like a track
@@ -4565,6 +4568,17 @@ class SettingsTab(tk.Frame):
         p.lb_cbs = []
 
         def similar_changed():
+            ticks = p.vars["SIMILAR_SOURCES"]
+            radio_tick = ticks.get(engine.DEEZER_RADIO)
+            if radio_tick is not None and radio_tick.get():   # Deezer Radio stands alone: whichever was ticked last wins
+                others = [v for code, v in ticks.items() if code != engine.DEEZER_RADIO and v.get()]
+                if others and getattr(p, "radio_alone", False):
+                    radio_tick.set(False)       # it was on, and another source has just been ticked
+                else:
+                    for v in others:            # it has just been ticked
+                        v.set(False)
+                self._sync_listenbrainz(p)
+            p.radio_alone = bool(radio_tick is not None and radio_tick.get())
             sync_agreement(p, "SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "agree_cb", 5)
             p.save()
 
@@ -4575,10 +4589,13 @@ class SettingsTab(tk.Frame):
         # --- Similar Artists ---
         if kind == "artists":
             box = section(pages["artists"], t("Sources"), tour.note_for("Sources"))
-            r = self._source_ticks(p, box, 0, "SIMILAR_SOURCES", SOURCE_NAMES, "lastfm", similar_changed, "similar",
+            r = self._source_ticks(p, box, 0, "SIMILAR_SOURCES", SOURCE_NAMES if radio else SIMILAR_SOURCE_NAMES,
+                                   "lastfm", similar_changed, "similar",
                                    hint=None if simple else "artists", lb_key="LISTENBRAINZ_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history; leans toward well-known artists.\n"
                                             "recent: what people are playing alongside this artist right now."))
+            radio_tick = p.vars["SIMILAR_SOURCES"].get(engine.DEEZER_RADIO)
+            p.radio_alone = bool(radio_tick is not None and radio_tick.get())
             # How many sources must agree. Replaced the old on/off tick box; an old
             # on/off setting carries over (on -> 2, off -> Off).
             legacy_on = p.env.get("SIMILAR_REQUIRE_AGREEMENT", "1") in ("1", "true", "yes")
