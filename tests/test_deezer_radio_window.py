@@ -1,58 +1,120 @@
 """
-Deezer Radio's tick on an Artist Matching config's Sources row (Ben, 1 Dec 2026). It gives songs, not artists, so it
-stands alone: ticking it unticks the others, and ticking another source unticks it. Opens the Settings window.
+A source's Source row (Ben, 1 Dec 2026: "a dropdown instead of a checkbox system"). One source is picked from a
+list, each with a line under its name saying what it gives; Several Sources shows the ticks and Must agree as
+before. Deezer Radio is one of Artist Matching's sources, and on its own a build takes its songs as they come.
+A source that can't be asked for want of its key is grey in the list, with what it needs. Opens Settings.
 """
 
 from test_gui import ui  # noqa: F401  (the GUI fixture)
 from test_settings_buttons import pick_button
 
 
-def tick_of(ui, p, code):
-    """The Sources row's own tick for a source on this page (Drift's Custom Sources repeat the names lower down)."""
-    var = str(p.vars["SIMILAR_SOURCES"][code])
-    return next(box for box, c, _label, _purpose in ui.settings._source_boxes
-                if c == code and box.winfo_exists() and str(box.cget("variable")) == var)
+def ticked(p, group="SIMILAR_SOURCES"):
+    return sorted(code for code, v in p.vars[group].items() if v.get())
 
 
-def ticked(p):
-    return sorted(code for code, v in p.vars["SIMILAR_SOURCES"].items() if v.get())
-
-
-def saved(name="Similar Artists"):
+def saved(name="Similar Artists", key="SIMILAR_SOURCES"):
     import buttons
     b = next(b for b in buttons.load() if b["name"] == name)
-    return sorted(x for x in buttons.configs(b)[0]["settings"].get("SIMILAR_SOURCES", "").split(",") if x)
+    return sorted(x for x in buttons.configs(b)[0]["settings"].get(key, "").split(",") if x)
 
 
-def test_deezer_radio_is_ticked_alone(app, ui):
+def choice(p):
+    return p.source_shown.get().split("   ")[0]
+
+
+def test_one_source_is_picked_from_the_list_and_several_shows_the_ticks(app, ui):
     p = pick_button(ui, "Similar Artists")
-    assert "deezer_radio" in p.vars["SIMILAR_SOURCES"], "offered on an Artist Matching config"
-    assert tick_of(ui, p, "deezer_radio").cget("text") == "Deezer Radio"
-    assert len(ticked(p)) > 1 and "deezer_radio" not in ticked(p), "the fake world starts on three sources"
-    tick_of(ui, p, "deezer_radio").invoke()
+    frame, agree = p.source_ticks["SIMILAR_SOURCES"], p.agree_cb.master
+    assert len(ticked(p)) > 1 and choice(p) == "Several Sources", "the fake world starts on three sources"
+    assert frame.winfo_manager() and agree.winfo_manager(), "several: the ticks and Must agree show"
+    p.source_pick("deezer_radio")
     ui.pump(0.3)
-    assert ticked(p) == ["deezer_radio"], "ticking it unticks the others"
-    assert saved() == ["deezer_radio"], "and that is what's kept"
-    assert str(p.agree_cb.cget("state")) == "disabled", "one source: nothing to agree"
-    tick_of(ui, p, "deezer").invoke()
+    assert ticked(p) == ["deezer_radio"] and saved() == ["deezer_radio"] and choice(p) == "Deezer Radio"
+    assert not frame.winfo_manager() and not agree.winfo_manager(), "one source: no ticks, nothing to agree"
+    p.source_pick("deezer")
     ui.pump(0.3)
-    assert ticked(p) == ["deezer"], "ticking another source unticks Deezer Radio"
-    assert saved() == ["deezer"]
-    tick_of(ui, p, "listenbrainz").invoke()
+    assert ticked(p) == ["deezer"] and saved() == ["deezer"] and choice(p) == "Deezer"
+    p.source_pick("several")
     ui.pump(0.3)
-    assert ticked(p) == ["deezer", "listenbrainz"], "the others still tick together as before"
-    tick_of(ui, p, "deezer_radio").invoke()
+    assert choice(p) == "Several Sources" and frame.winfo_manager() and saved() == ["deezer"], "the ticks as they were"
+    p.vars["SIMILAR_SOURCES"]["deezer_radio"].set(True)
+    p.vars["SIMILAR_SOURCES"]["listenbrainz"].set(True)
+    p.save()
     ui.pump(0.3)
-    assert ticked(p) == ["deezer_radio"] and saved() == ["deezer_radio"]
+    assert saved() == ["deezer", "deezer_radio", "listenbrainz"], "Deezer Radio ticks beside the others: its artists join the blend"
+    assert "LISTENBRAINZ_ALGORITHM" not in p.vars, "ListenBrainz Recent has gone, and its box with it"
+    p = pick_button(ui, "Similar Artists")   # the page built again reads what's saved
+    assert choice(p) == "Several Sources"
     assert not ui.errors, ui.errors[0]
 
 
-def test_top_tracks_and_track_matching_do_not_offer_it(app, ui):
+def test_the_list_says_what_each_source_gives_and_greys_one_without_its_key(app, ui):
     import settings_gui
-    assert ("deezer_radio", "Deezer Radio") in settings_gui.SIMILAR_SOURCE_NAMES
+    p = pick_button(ui, "Similar Artists")
+    items = {code: (name, line, how) for code, name, line, how in
+             ui.settings._source_items("artists", settings_gui.SIMILAR_SOURCE_NAMES, "similar")}
+    assert list(items) == ["deezer", "deezer_radio", "listenbrainz", "youtube", "ai", "tidal", "lastfm", "several"]
+    assert items["deezer"] == ("Deezer", "Up to twenty related artists. The closest free match to Last.fm.", "")
+    assert items["deezer_radio"][1].startswith("Songs from the artist's radio")
+    assert items["ai"][2] == "ai" and items["several"][2] == "rule"
+    assert items["tidal"][2] == "off" and items["tidal"][1].startswith("Needs a Client ID and Secret"), \
+        "the fake world has no Tidal keys: greyed, with what it needs"
+    p.source_open()
+    ui.pump(0.3)
+    pop = p.source_list
+    assert pop.open and list(pop.rows) == list(items)
+    assert pop.rows["tidal"].off and pop.rows["tidal"].line_label.cget("text").startswith("Needs a Client ID")
+    pop.pick("tidal")
+    ui.pump(0.2)
+    assert pop.open and "tidal" not in ticked(p), "a greyed source can't be picked"
+    pop.pick("listenbrainz")
+    ui.pump(0.3)
+    assert not pop.open and ticked(p) == ["listenbrainz"] and choice(p) == "ListenBrainz"
+    p.source_open()
+    ui.pump(0.2)
+    p.source_open()   # a second click on the box closes the list
+    ui.pump(0.2)
+    assert not p.source_list.open
+    assert not ui.errors, ui.errors[0]
+
+
+def test_each_kind_offers_its_own_sources(app, ui):
+    import settings_gui
+    s = ui.settings
     for names in (settings_gui.SOURCE_NAMES, settings_gui.TOP_SOURCE_NAMES, settings_gui.TRACK_SOURCE_NAMES,
                   settings_gui.DRIFT_ARTIST_SOURCE_NAMES):
-        assert "deezer_radio" not in [code for code, _ in names], "Artist Matching's Sources row only"
+        assert "deezer_radio" not in [code for code, _ in names], "Deezer Radio is Artist Matching's alone"
+    tracks = [code for code, *_ in s._source_items("tracks", settings_gui.TRACK_SOURCE_NAMES, "similar")]
+    assert tracks == ["listenbrainz", "youtube", "ai", "tidal", "lastfm", "several"], "Deezer has no radio for a track"
+    top = {code: how for code, _n, _l, how in s._source_items("top", settings_gui.TOP_SOURCE_NAMES, "top")}
+    assert list(top) == ["deezer", "listenbrainz", "ai", "tidal", "lastfm", "several"]
     p = pick_button(ui, "Similar Tracks")
-    assert "deezer_radio" not in p.vars.get("SIMILAR_TRACK_SOURCES", {}), "Deezer has no radio for a track"
+    assert "deezer_radio" not in p.vars["SIMILAR_TRACK_SOURCES"]
+    p.source_pick("youtube")
+    ui.pump(0.3)
+    assert saved("Similar Tracks", "SIMILAR_TRACK_SOURCES") == ["youtube"] and choice(p) == "YouTube"
+    assert not p.track_agree_cb.master.winfo_manager()
+    p = pick_button(ui, "Artist's Top Tracks")
+    p.source_pick("deezer")
+    ui.pump(0.3)
+    assert saved("Artist's Top Tracks", "TOP_TRACK_SOURCES") == ["deezer"] and choice(p) == "Deezer"
+    assert not ui.errors, ui.errors[0]
+
+
+def test_a_stacks_tab_takes_its_sources_name(app, ui):
+    import buttons
+    s = ui.settings
+    b = buttons.add("Pair", "artists")
+    buttons.add_config(b["id"], "artists")
+    pick_button(ui, "Pair")
+    ui.pump(0.3)
+    pages = s._button_pages
+    pages[0].source_pick("deezer")
+    pages[1].source_pick("deezer_radio")
+    ui.pump(0.3)
+    assert [tab.cget("text") for tab in s._source_pane._tabs] == ["Deezer", "Deezer Radio"], "named by source, as they change"
+    pages[1].source_pick("deezer")
+    ui.pump(0.3)
+    assert [tab.cget("text") for tab in s._source_pane._tabs] == ["Deezer", "Deezer 2"], "a name that comes again is numbered"
     assert not ui.errors, ui.errors[0]

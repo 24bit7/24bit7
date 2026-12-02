@@ -2739,9 +2739,9 @@ USER_AGENT = "JRiverGenius/1.0 (personal playlist tool)"
 #   session_based_days_1800_session_300_contribution_3_threshold_10_limit_100_filter_True_skip_30  (same, 1800 days)
 #   session_based_days_7500_session_300_contribution_3_threshold_10_limit_100_filter_True_skip_30  (all time, per-listener cap)
 #   session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30               (all time, unfiltered, max 50)
+# Recent (the last 75 days) went on 1 Dec 2026 (Ben: "ListenBrainz recent is garbage"): measured that day it
+# gave fewer than five artists for 24 of 111 seed artists. A setting still saying recent reads as all time.
 LISTENBRAINZ_ALGORITHMS = {
-    "recent": ("Recent - what people are playing alongside this artist right now",
-               "session_based_days_75_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30"),
     "alltime": ("All time",
                 "session_based_days_7500_session_300_contribution_5_threshold_10_limit_100_filter_True_skip_30"),
 }

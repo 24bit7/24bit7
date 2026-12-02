@@ -114,6 +114,36 @@ SOURCE_NAMES = [("ai", "AI"), ("deezer", "Deezer"),
 SIMILAR_SOURCE_NAMES = sorted(SOURCE_NAMES + [(engine.DEEZER_RADIO, engine.DEEZER_RADIO_NAME)], key=lambda s: s[1].lower())
 MOST_SOURCES = 5   # a playlist's stack of sources: five tabs fit the page, and each is another round of asking
 SOURCE_KEY = {"artists": "SIMILAR_SOURCES", "tracks": "SIMILAR_TRACK_SOURCES", "top": "TOP_TRACK_SOURCES"}
+SEVERAL = "several"   # the Source list's last entry: more than one source, ticked, with Must agree
+SOURCE_ORDER = ["deezer", "deezer_radio", "listenbrainz", "youtube", "ai", "tidal", "lastfm"]   # as the list shows them
+# A line under each source's name in the Source list (Ben, 1 Dec 2026): the shape of what it gives, by kind
+SOURCE_SHAPES = {
+    "artists": {"deezer": N_("Up to twenty related artists. The closest free match to Last.fm."),
+                "deezer_radio": N_("Songs from the artist's radio. Reaches further, a little looser."),
+                "listenbrainz": N_("What listeners play alongside. Broad, and leans to the big names."),
+                "youtube": N_("The up-next queue for the track that's playing."),
+                "ai": N_("Asks the AI for similar artists. Uses AI credits."),
+                "tidal": N_("Tidal's similar artists: a long list, up to two hundred deep."),
+                "lastfm": N_("Last.fm's similar artists. Its API has needed a Pro account since December 2026."),
+                SEVERAL: N_("Tick more than one and say how many must agree.")},
+    "tracks": {"listenbrainz": N_("Songs that listeners play around this one. Answers for about four songs in five."),
+               "youtube": N_("The up-next queue for the track that's playing."),
+               "ai": N_("Asks the AI for similar songs. Uses AI credits."),
+               "tidal": N_("Tidal's similar tracks for the song that's playing."),
+               "lastfm": N_("Last.fm's similar tracks. Its API has needed a Pro account since December 2026."),
+               SEVERAL: N_("Tick more than one and say how many must agree.")},
+    "top": {"deezer": N_("The artist's most played songs on Deezer."),
+            "listenbrainz": N_("The artist's most listened songs, with real play counts."),
+            "ai": N_("Asks the AI for the artist's best-known songs. Uses AI credits."),
+            "tidal": N_("The artist's most popular songs on Tidal."),
+            "lastfm": N_("The artist's most played songs on Last.fm. Its API has needed a Pro account since December 2026."),
+            SEVERAL: N_("Tick more than one: their lists are blended.")},
+}
+# Why a source can't be asked, shown in amber in place of its line (Ben, 1 Dec 2026: greyed until its key is right)
+SOURCE_NEEDS = {"lastfm": N_("Needs a key from a Last.fm Pro account. Add it under Settings > Keys."),
+                "tidal": N_("Needs a Client ID and Secret, free from developer.tidal.com. Add them under Settings > Keys."),
+                "ai": N_("Needs an AI key. Add it under Settings > Keys."),
+                "listenbrainz": N_("Needs your free ListenBrainz token. Add it under Settings > Keys.")}
 ADD_SOURCE_NOTE = N_("Another source finds tracks its own way. Each source has a tab, they're shuffled together, "
                      "and nothing plays twice.")
 # YouTube suggests artists only, so it isn't offered as a top-track source
@@ -1543,20 +1573,25 @@ class SettingsTab(tk.Frame):
                                                 language=self.vars["UI_LANGUAGE"].get()), parent=self):
             self.winfo_toplevel().event_generate("<<Restart24bit7>>")
 
+    def _source_missing(self, code, purpose="similar"):
+        """Whether a source can't be asked for want of its key, a key just typed on the Keys tab counted."""
+        key = {"lastfm": "LASTFM_API_KEY", "ai": AI_FIELDS[self._ai_provider()][-1]}.get(code)
+        if code == "listenbrainz" and purpose == "top":
+            key = "LISTENBRAINZ_TOKEN"
+        var = self.vars.get(key) if key else None
+        missing = var is not None and not var.get().strip()
+        if code == "lastfm" and engine.BUILTIN_LASTFM_KEY:   # the release's own key covers it
+            missing = False
+        if code == "tidal":   # needs both halves
+            missing = any(k in self.vars and not self.vars[k].get().strip()
+                          for k in ("TIDAL_CLIENT_ID", "TIDAL_CLIENT_SECRET"))
+        return missing
+
     def _refresh_key_marks(self):
         """Adds '(no key yet)' after a source whose key field is empty, and clears it once filled."""
         self._source_boxes = [b for b in self._source_boxes if b[0].winfo_exists()]   # button pages rebuild theirs
         for box, code, label, purpose in self._source_boxes:
-            key = {"lastfm": "LASTFM_API_KEY", "ai": AI_FIELDS[self._ai_provider()][-1]}.get(code)
-            if code == "listenbrainz" and purpose == "top":
-                key = "LISTENBRAINZ_TOKEN"
-            var = self.vars.get(key) if key else None
-            missing = var is not None and not var.get().strip()
-            if code == "lastfm" and engine.BUILTIN_LASTFM_KEY:   # the release's own key covers it
-                missing = False
-            if code == "tidal":   # needs both halves
-                missing = any(k in self.vars and not self.vars[k].get().strip()
-                              for k in ("TIDAL_CLIENT_ID", "TIDAL_CLIENT_SECRET"))
+            missing = self._source_missing(code, purpose)
             try:
                 box.config(text=label + ("  " + t("(no key yet)") if missing else ""))
             except tk.TclError:
@@ -2497,6 +2532,72 @@ class SettingsTab(tk.Frame):
         showing = min(self._source_at.get(button["id"], 0), len(cfgs) - 1)
         self._source_at[button["id"]] = len(cfgs)
         self._config_add(button, cfgs[showing]["kind"])
+
+    def _source_items(self, kind, names, purpose):
+        """
+        The Source list for a kind: [(code, name, line, how)] for tabs.ChoiceList. A source that can't be asked for
+        want of its key is greyed, with what it needs as its line; the AI is magenta; Several Sources comes last.
+        """
+        display, items = dict(names), []
+        for code in [c for c in SOURCE_ORDER if c in display]:
+            if self._source_missing(code, purpose):
+                items.append((code, display[code], t(SOURCE_NEEDS[code]), "off"))
+            else:
+                items.append((code, display[code], t(SOURCE_SHAPES[kind][code]), "ai" if code == "ai" else ""))
+        return items + [(SEVERAL, t("Several Sources"), t(SOURCE_SHAPES[kind][SEVERAL]), "rule")]
+
+    def _source_choice(self, p, box, r, group, names, purpose, changed, kind, agree_row):
+        """
+        A source's Source row (Ben, 1 Dec 2026: "a dropdown instead of a checkbox system"): one source, picked
+        from a list with a line under each name saying what it gives, or Several Sources, which shows the ticks
+        and Must agree as before. The ticks (built already, by _source_ticks) still hold what's saved, so one
+        source is one tick; picking Several Sources keeps the ticks as they are and shows them.
+        Left on the page: p.source_button (its text is the choice), p.source_pick(code), p.source_open().
+        """
+        row = self._line(box, r, t("Source"), pady=(0, 4))
+        ticks, frame, display = p.vars[group], p.source_ticks[group], dict(names)
+        shown = tk.StringVar()
+        button = tk.Label(row, textvariable=shown, cursor="hand2", padx=10, pady=2, anchor="w",
+                          bg=PALETTE["field_bg"], highlightthickness=1,
+                          highlightbackground=PALETTE["button_fg"], highlightcolor=PALETTE["button_fg"])
+        button.pack(side="left")
+
+        def chosen():
+            return [code for code, v in ticks.items() if v.get()]
+        state = {"several": len(chosen()) != 1, "list": None}
+
+        def one():
+            codes = chosen()
+            return codes[0] if len(codes) == 1 and not state["several"] else None
+
+        def refresh():
+            code = one()
+            shown.set((display.get(code, code) if code else t("Several Sources")) + "   \u25be")
+            button.config(fg=PALETTE["ai_purple"] if code == "ai" else PALETTE["text"])
+            for part in (frame, agree_row):
+                if part is not None:
+                    part.grid_remove() if code else part.grid()
+
+        def pick(code):
+            if code == SEVERAL:
+                state["several"] = True
+            elif code in ticks:
+                state["several"] = False
+                for c, v in ticks.items():
+                    v.set(c == code)
+                changed()
+            refresh()
+
+        def open_list(_e=None):
+            if state["list"] is not None and state["list"].open:
+                state["list"].close()
+                return
+            state["list"] = tabs.ChoiceList(button, self._source_items(kind, names, purpose), pick,
+                                            chosen=one() or SEVERAL)
+            p.source_list = state["list"]
+        button.bind("<Button-1>", open_list)
+        p.source_button, p.source_pick, p.source_open, p.source_shown = button, pick, open_list, shown
+        refresh()
 
     def _source_names(self, cfgs, env):
         """
@@ -4161,6 +4262,7 @@ class SettingsTab(tk.Frame):
         """
         frame = tk.Frame(box)
         frame.grid(row=r, column=0, columnspan=6, sticky="w", pady=(2, 4))
+        p.__dict__.setdefault("source_ticks", {})[group] = frame
         chosen = [x.strip().lower() for x in p.env.get(group, default).split(",") if x.strip()]
         p.vars[group] = {}
         # with scores: the AI on its own line at the top (it's only tested on request), then the notice,
@@ -4570,17 +4672,6 @@ class SettingsTab(tk.Frame):
             return where_[title] if owner in (None, getattr(p, "config_index", 0)) else void
 
         def similar_changed():
-            ticks = p.vars["SIMILAR_SOURCES"]
-            radio_tick = ticks.get(engine.DEEZER_RADIO)
-            if radio_tick is not None and radio_tick.get():   # Deezer Radio stands alone: whichever was ticked last wins
-                others = [v for code, v in ticks.items() if code != engine.DEEZER_RADIO and v.get()]
-                if others and getattr(p, "radio_alone", False):
-                    radio_tick.set(False)       # it was on, and another source has just been ticked
-                else:
-                    for v in others:            # it has just been ticked
-                        v.set(False)
-                self._sync_listenbrainz(p)
-            p.radio_alone = bool(radio_tick is not None and radio_tick.get())
             sync_agreement(p, "SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "agree_cb", 5)
             p.save()
 
@@ -4591,14 +4682,10 @@ class SettingsTab(tk.Frame):
         # --- Similar Artists ---
         if kind == "artists":
             box = section(pages["artists"], t("Sources") if radio else t("Source"), tour.note_for("Sources"))
-            r = self._source_ticks(p, box, 0 if radio else self._source_bar(p, box), "SIMILAR_SOURCES",
+            top = 0 if radio else self._source_bar(p, box)   # Radio's page has no Kind row and no Source list
+            r = self._source_ticks(p, box, top if radio else top + 1, "SIMILAR_SOURCES",
                                    SOURCE_NAMES if radio else SIMILAR_SOURCE_NAMES,
-                                   "lastfm", similar_changed, "similar",
-                                   lb_key="LISTENBRAINZ_ALGORITHM",
-                                   lb_notes=N_("alltime: from all listening history; leans toward well-known artists.\n"
-                                            "recent: what people are playing alongside this artist right now."))
-            radio_tick = p.vars["SIMILAR_SOURCES"].get(engine.DEEZER_RADIO)
-            p.radio_alone = bool(radio_tick is not None and radio_tick.get())
+                                   "lastfm", similar_changed, "similar")
             # How many sources must agree. Replaced the old on/off tick box; an old
             # on/off setting carries over (on -> 2, off -> Off).
             legacy_on = p.env.get("SIMILAR_REQUIRE_AGREEMENT", "1") in ("1", "true", "yes")
@@ -4611,6 +4698,9 @@ class SettingsTab(tk.Frame):
             help_mark(row, t("How many sources must agree before an artist is picked. Higher means a smoother "
                            "playlist with fewer wildcards, but less chance of discovering something new. "
                            "Tip: try single sources on their own before blending.")).pack(side="left", padx=(8, 0))
+            if not radio:
+                self._source_choice(p, box, top, "SIMILAR_SOURCES", SIMILAR_SOURCE_NAMES, "similar", similar_changed,
+                                    "artists", row)
             if not radio:   # Radio's rounds are a consensus already
                 self._inner_circle_section(p, place_of("Consensus", "INNER_CIRCLE_{G}", "artists"), "artists")
             self._moderator_section(p, place_of("Moderator", "AI_MODERATOR_{G}", "artists"), "artists")
@@ -4618,7 +4708,8 @@ class SettingsTab(tk.Frame):
         # --- Similar Tracks: its own sources and agreement ---
         if kind == "tracks":
             box = section(pages["tracks"], t("Source"), tour.note_for("Sources"))
-            r = self._source_ticks(p, box, self._source_bar(p, box), "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
+            top = self._source_bar(p, box)
+            r = self._source_ticks(p, box, top + 1, "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
                                    tracks_changed, "similar", lb_key="LISTENBRAINZ_TRACK_ALGORITHM",
                                    lb_notes=N_("alltime: from all listening history.\n"
                                             "recent: roughly the last six months; older songs may find fewer matches."))
@@ -4632,13 +4723,17 @@ class SettingsTab(tk.Frame):
             help_mark(row, t("How many sources must agree on a track before it's used. If too few agreed tracks "
                            "are in your library, the agreement is relaxed a step at a time, and the log says so.")
                       ).pack(side="left", padx=(8, 0))
+            self._source_choice(p, box, top, "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "similar", tracks_changed,
+                                "tracks", row)
             self._inner_circle_section(p, place_of("Consensus", "INNER_CIRCLE_{G}", "tracks"), "tracks")
             self._moderator_section(p, place_of("Moderator", "AI_MODERATOR_{G}", "tracks"), "tracks")
 
         # --- Artist's Top Tracks ---
         if kind == "top":
             box = section(pages["top"], t("Source"), tour.note_for("Sources"))
-            self._source_ticks(p, box, self._source_bar(p, box), "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "lastfm", p.save, "top")
+            top = self._source_bar(p, box)
+            self._source_ticks(p, box, top + 1, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "lastfm", p.save, "top")
+            self._source_choice(p, box, top, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "top", p.save, "top", None)
 
         p.resync = lambda: (sync_agreement(p, "SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "agree_cb", 5),
                             sync_agreement(p, "SIMILAR_TRACK_SOURCES", "SIMILAR_TRACK_MIN_AGREEMENT",
