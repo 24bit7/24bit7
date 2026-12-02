@@ -64,7 +64,8 @@ def test_removing_the_own_config_moves_the_next_up_or_leaves_a_blank_slate(app):
     b = buttons.remove_config(b["id"], 0)
     assert b["kind"] is None and buttons.configs(b) == [], "the last config gone: a blank slate again"
     std = buttons.standard("artists")
-    assert buttons.remove_config(std["id"], 0)["kind"] == "artists", "a standard playlist keeps its own config"
+    gone = buttons.remove_config(std["id"], 0)
+    assert gone["kind"] is None and not gone["standard"], "a standard playlist's own config can go too (2 Dec 2026)"
 
 
 def test_a_copy_of_a_blank_slate_is_blank_and_a_stored_blank_with_configs_is_tidied(app):

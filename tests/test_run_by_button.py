@@ -40,9 +40,12 @@ def year_filter(name="Sixties", before="1968"):
 def point(device, phrase, button):
     """Settings > Devices: this device's phrase runs that playlist."""
     devices = importlib.import_module("devices")
-    record = devices.for_device(device)
-    record["buttons"][phrase] = button["id"]
-    devices.update(device, buttons=record["buttons"])
+    if button.get("device") == device:   # its Own Settings
+        record = devices.for_device(device)
+        record["buttons"][phrase] = button["id"]
+        devices.update(device, buttons=record["buttons"], use=dict(record["use"], **{phrase: devices.OWN}))
+    else:
+        assert devices.set_use(device, phrase, button["id"])
 
 
 def last_track(app, zone_name):
@@ -74,8 +77,8 @@ def test_a_voice_command_runs_the_devices_playlist(app, alexa):
     log = alexa.run_jobs()[0]
     assert log.has("Done:"), log.text()
     assert 1 < len(app.jriver.zone("Kitchen").playlist) <= 6, log.text()
-    r = alexa.say("TracksLikeIntent", "here comes the sun", device=LOUNGE)   # no record: the standard playlist
-    assert ", with" not in alexa.jobs[0][1], alexa.jobs[0][1]
+    r = alexa.say("TracksLikeIntent", "here comes the sun", device=LOUNGE)   # nothing chosen: its Own Settings
+    assert alexa.jobs[0][1].endswith(", with Lounge Dot: Tracks like this"), alexa.jobs[0][1]
     alexa.run_jobs()
     assert len(app.jriver.zone("Speakers").playlist) > 6
     assert app.engine.PROFILE == {} and app.engine.FILTER_IDS is None and app.engine.BUILD_BUTTON is None
@@ -87,6 +90,7 @@ def test_only_runs_under_the_ai_playlist_button(app, alexa, monkeypatch):
     vibe = buttons.standard("vibe")
     buttons.set_filters(vibe["id"], [f["id"]])
     buttons.set_settings(vibe["id"], dict(vibe["settings"], VIBE_TRACK_COUNT="7"))
+    point(KITCHEN, "play_something", vibe)   # Genre uses the AI Playlist button (2 Dec 2026: Use)
     seen = {}
     monkeypatch.setattr(app.engine, "create_only_playlist",
                         lambda value, report=print: seen.update(value=value, ids=list(app.engine.FILTER_IDS),
@@ -97,13 +101,14 @@ def test_only_runs_under_the_ai_playlist_button(app, alexa, monkeypatch):
     assert seen["value"] == "chilled the beatles" and seen["ids"] == [f["id"]] and seen["count"] == 7, seen
 
 
-def test_a_device_with_no_playlist_of_the_kind_says_so(app, alexa):
+def test_a_device_whose_playlist_has_gone_runs_its_own_settings(app, alexa):
+    """2 Dec 2026: every device has Own Settings for every phrase, so deleting what it used leaves it working."""
     buttons, _, _, _, _ = mods()
     for b in buttons.of_kind("tracks"):
         buttons.remove(b["id"])
     alexa.say("TracksLikeIntent", "here comes the sun")
     log = alexa.run_jobs()[0]
-    assert log.has("Problem: there's no Similar Tracks button to build with"), log.text()
+    assert log.has(", with Kitchen Echo: Tracks like this") and log.has("Track Matching:"), log.text()
 
 
 # --- Non-stop ----------------------------------------------------------------------------

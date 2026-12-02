@@ -12,6 +12,13 @@ import uuid
 import pytest
 
 KITCHEN = "amzn1.ask.device.KITCHEN"
+
+
+def on_the_standard(phrase="tracks_like"):
+    """Kitchen's phrase uses the standard playlist, whose blank settings follow .env (2 Dec 2026: a device
+    otherwise runs its Own Settings, made as 24bit7 ships them)."""
+    buttons, devices = importlib.import_module("buttons"), importlib.import_module("devices")
+    assert devices.set_use(KITCHEN, phrase, buttons.standard(devices.PHRASE_KINDS[phrase])["id"])
 LOUNGE = "amzn1.ask.device.LOUNGE"
 STRANGER = "amzn1.ask.device.NEW"
 
@@ -191,6 +198,7 @@ def test_keep_going_tops_up_music_started_in_jriver(app, alexa):
 
 def test_keep_going_uses_settings_even_when_nonstop_is_off(app, alexa):
     app.set_env(NONSTOP_TRACKS="0", NONSTOP_TRACKS_USING="artists", NONSTOP_TRACKS_RESEED="second")
+    on_the_standard()
     j = app.jriver
     j.play("Kitchen", j.playlists[0]["keys"])
     alexa.say("KeepGoingIntent")
@@ -840,6 +848,7 @@ def test_copy_defaults_only_touches_its_type(app):
 
 def test_keep_going_keep_it_tight_when_chosen(app, alexa):
     app.set_env(NONSTOP_TRACKS="1", NONSTOP_TRACKS_MODE="tight")
+    on_the_standard()
     j = app.jriver
     j.play("Kitchen", j.playlists[0]["keys"])
     alexa.say("KeepGoingIntent")
@@ -864,4 +873,4 @@ def test_the_console_heading_is_german_in_german(app, alexa):
         i18n.set_language("en")
     heading = alexa.jobs[-1][1]
     assert heading.startswith("Sprache, Kitchen Echo: Titel wie Here Comes The Sun von The Beatles") \
-        and heading.endswith("in Kitchen"), heading
+        and heading.endswith("in Kitchen, mit Kitchen Echo: Titel wie dieser"), heading

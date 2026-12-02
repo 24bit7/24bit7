@@ -120,15 +120,16 @@ def test_device_with_its_own_settings_gets_a_playlist_it_runs_kept_off_the_play_
     buttons, devices, _ = mods()
     main_playlist = app.engine.profile_values("playlist")
     kitchen(app, page=dict(main_playlist, SIMILAR_TRACK_COUNT="12"))
+    devices.load()   # its own playlist becomes its Own Settings, named for the phrase (2 Dec 2026)
     items = buttons.load()
     names = [b["name"] for b in items]
-    assert "Kitchen Echo Similar Tracks" in names, names
-    assert "Kitchen Echo Similar Artists" not in names, "only the kinds whose values differ get a playlist"
-    own = next(b for b in items if b["name"] == "Kitchen Echo Similar Tracks")
+    assert "Kitchen Echo: Tracks like this" in names, names
+    assert "Kitchen Echo: Music like" not in names, "only the kinds whose values differ get a playlist"
+    own = next(b for b in items if b["name"] == "Kitchen Echo: Tracks like this")
     assert own["kind"] == "tracks" and own["settings"]["SIMILAR_TRACK_COUNT"] == "12"
     assert own["device"] == KITCHEN and all(not b["device"] for b in items if b is not own), "the device's own; the rest buttons"
     assert [b["name"] for b in buttons.shown()] == names[:6], "a device's playlist isn't on the Play tab"
-    assert [b["name"] for b in buttons.of_device(KITCHEN)] == ["Kitchen Echo Similar Tracks"]
+    assert [b["name"] for b in buttons.of_device(KITCHEN)] == ["Kitchen Echo: Tracks like this"]
     record = devices.load()[KITCHEN]
     assert record["buttons"]["tracks_like"] == own["id"]
     assert record["buttons"]["music_like"] is None
@@ -136,9 +137,12 @@ def test_device_with_its_own_settings_gets_a_playlist_it_runs_kept_off_the_play_
     assert devices.playlist_for(KITCHEN, "more_like")["id"] == own["id"], "more like this is the same phrase"
     assert devices.playlist_for(KITCHEN, "music_like")["standard"] == "artists", "unset phrases run the standard playlist"
     assert devices.playlist_for("nobody", "tracks_like")["standard"] == "tracks", "a device with no record too"
-    assert app.printed.has("Kitchen Echo had settings of its own") and app.printed.has("Kitchen Echo Similar Tracks"), \
+    assert app.printed.has("Kitchen Echo had settings of its own") and app.printed.has("Kitchen Echo: Tracks like this"), \
         app.printed.text()
-    assert devices.used_by(own["id"]) == [KITCHEN]
+    assert devices.use_of(KITCHEN, "tracks_like") == devices.OWN, "its own playlist became its Own Settings"
+    standard = buttons.standard("artists")
+    assert devices.use_of(KITCHEN, "music_like") == standard["id"], "the standard it ran is now used by name"
+    assert devices.used_by(standard["id"]) == [KITCHEN] and devices.used_by(own["id"]) == []
 
 
 def test_device_whose_settings_match_main_gets_no_playlist(app):

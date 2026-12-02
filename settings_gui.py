@@ -2033,7 +2033,7 @@ class SettingsTab(tk.Frame):
             return
         if not messagebox.askyesno(t("Remove Playlist"),
                                    t("Delete {name}? Its page and settings go with it.",
-                                     name=button["name"]), parent=self):
+                                     name=button["name"]) + devices.going_line(button["id"]), parent=self):
             return
         buttons.remove(button["id"])
         self._button_id = None
@@ -2079,8 +2079,8 @@ class SettingsTab(tk.Frame):
         if getattr(self, "_from_device", None):   # opened from a Devices row: Copy Settings From on the first row
             self._build_device_strip(head, button)
         fields = tk.Frame(head)
-        if not self._device_linked:   # copying settings: nothing below the line to set (Ben, 3 Nov 2026)
-            fields.grid(row=1 if self._device_strip else 0, column=0, sticky="nw", pady=(8, 0) if self._device_strip else 0)
+        if self._device_strip is None:   # a device's settings are never in a menu: no Name or Title in Menu (2 Dec 2026)
+            fields.grid(row=0, column=0, sticky="nw")
         # Name: the playlist's name everywhere (its button, the list, the console, what Alexa says)
         tk.Label(fields, text=t("Name"), font=LABEL_FONT).grid(row=0, column=0, sticky="w", pady=(0, 6))
         self._name_var = tk.StringVar(value=button["name"])
@@ -2128,9 +2128,9 @@ class SettingsTab(tk.Frame):
                            if devices.for_device(button["device"])["buttons"].get(ph) == button["id"]), None)
             about = t("{device}'s own playlist for \"{phrase}\": what its voice command runs.",
                       device=devices.name_of(button["device"]), phrase=t(phrase) if phrase else "")
-        elif button.get("standard"):
-            about = t("Standard {kind} playlist: what a device's voice commands run unless the device has its own under Devices.",
-                      kind=about)
+        used = devices.used_line(button["id"])   # "Used by Sonos for "Music like"." (2 Dec 2026)
+        if used and not button.get("device"):
+            about = f"{about}. {used}"
         if self._device_strip is None:   # the device strip says it already
             tk.Label(head, text=about, fg=PALETTE["help_fg"], font=HELP_FONT, anchor="w", justify="left",   # under the row, so
                      wraplength=scaled(head, 700)).grid(row=2, column=0, columnspan=3, sticky="w", pady=(6, 0))   # it never squeezes the Preview
@@ -2149,7 +2149,7 @@ class SettingsTab(tk.Frame):
         self._size_buttons(top)
         for old in [c for c in self.hotkey_vars if hotkeys.is_button(c)]:   # the page before this one's box
             del self.hotkey_vars[old], self.hotkey_notes[old]
-        if self._device_linked:   # Copy Settings From ticked: the playlist it copies is set up on its own page
+        if self._device_linked:   # Use on a playlist or another device: its settings are set up on its own page
             tabs.use_fonts(right)
             self._button_page, self._button_pages = None, []
             self._refresh_key_marks()
@@ -2538,24 +2538,22 @@ class SettingsTab(tk.Frame):
         head = box.head
         bg, fg = head.cget("bg"), PALETTE.get("head_fg") or PALETTE["section_fg"]
         if len(cfgs) > 1 or getattr(self, "_pending_source", None) == button["id"]:
-            if n > 0 or not button.get("standard"):   # a standard playlist keeps its own first source
-                remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
-                remove.pack(side="right", padx=(0, 10))
-                remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
-                Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
-                p.remove_source = remove
+            remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
+            remove.pack(side="right", padx=(0, 10))
+            remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
+            Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
+            p.remove_source = remove
         elif len(cfgs) < MOST_SOURCES:
             add = tk.Label(head, text=t("+ Add Source"), fg=fg, font=LABEL_FONT, cursor="hand2", bg=bg)
             add.pack(side="right", padx=(0, 10))
             add.bind("<Button-1>", lambda e: self._source_add(button))
             Tooltip(add, t(ADD_SOURCE_NOTE))
             p.add_source = add
-            if not button.get("standard"):   # a made playlist's one source can go, leaving a blank slate
-                remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
-                remove.pack(side="right", padx=(0, 14))
-                remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
-                Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
-                p.remove_source = remove
+            remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
+            remove.pack(side="right", padx=(0, 14))   # one source can go, leaving a blank slate
+            remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
+            Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
+            p.remove_source = remove
         self._kind_row(box, button, n, kind)
         return 1
 
@@ -2563,8 +2561,8 @@ class SettingsTab(tk.Frame):
         """
         The Kind row, a drop-down on every playlist's page (Ben, 2 Dec 2026: Artist Matching and Track Matching are
         the same config, our defaults make them). kind None is a source still to be set up: "Choose a Kind", and
-        chose(kind) is called. A standard playlist's own Kind is shown greyed: it's what a voice phrase runs, and
-        "music like" needs an artist where Track Matching needs a track.
+        chose(kind) is called. Every playlist's Kind changes, the standard ones' too, now that voice runs each
+        device's Own Settings (Ben, 2 Dec 2026).
         """
         row = self._line(box, 0, t("Kind"), pady=(0, 6))
         labels = [t(label) for label in buttons.KIND_LABELS.values()]
@@ -2575,14 +2573,8 @@ class SettingsTab(tk.Frame):
         self._kind_boxes = getattr(self, "_kind_boxes", [])
         self._kind_boxes.append(kind_cb)
         box.kind_box = kind_cb
-        if kind and n == 0 and button.get("standard"):
-            kind_cb.state(["disabled"])
-            Tooltip(kind_cb, t("The standard {kind} playlist: what a voice command runs, so its Kind stays. Add a "
-                               "playlist of your own to try another.", kind=t(buttons.KIND_LABELS[kind])))
-            return row
         Tooltip(kind_cb, t("What this source does. Artist Matching starts from the seed's artist, Track Matching "
-                           "from the seed track. Changing it starts the source again from the standard playlist of "
-                           "that kind, keeping the Source where it suits."))
+                           "from the seed track. Changing it clears the Source, so you choose one that suits the new Kind."))
 
         def kind_chosen(_e=None):
             kind_cb.selection_clear()
@@ -2593,15 +2585,8 @@ class SettingsTab(tk.Frame):
         return row
 
     def _config_set_kind(self, button, n, kind):
-        """A source's Kind changed: its Source stays if the new Kind has it, else it's blank to choose (2 Dec 2026)."""
-        cfg = buttons.configs(button)[n]
-        old_key = buttons.SOURCE_KEYS.get(cfg["kind"])
-        old = [c.strip().lower() for c in str(cfg["settings"].get(old_key) or "").split(",") if c.strip()] if old_key else []
-        allowed = {"artists": SIMILAR_SOURCE_NAMES, "tracks": TRACK_SOURCE_NAMES, "top": TOP_SOURCE_NAMES}.get(kind)
-        source = None
-        if allowed is not None:
-            names = dict(allowed)
-            source = ",".join(old) if old and all(c in names for c in old) else ""
+        """A source's Kind changed: its Source is cleared, to choose from those that suit the new Kind (Ben, 2 Dec 2026)."""
+        source = "" if kind in buttons.SOURCE_KEYS else None
         buttons.set_config_kind(button["id"], n, kind, source=source)
         self._buttons = buttons.buttons_only()
         self._button_fill_page()
@@ -3266,16 +3251,14 @@ class SettingsTab(tk.Frame):
 
     def _build_device_box(self, left):
         """
-        Under the buttons: a tab per Alexa device, the zone it plays to, Enable Switch To, and the
-        playlist each of its phrases runs (Ben, 2 Nov 2026; Devices, no Last heard, 3 Nov 2026): a
-        playlist it copies settings from, greyed (tagged Standard when it's the standard of that kind),
-        or the device's own.
+        Under the buttons: a tab per Alexa device, the zone it plays to, Enable Switch To, and what each of its
+        phrases uses (Ben, 2 Dec 2026): its Own Settings, one of your playlists, or another device's settings.
+        A row opens the device's page for that phrase.
         """
         box = section(left, t("Devices"),
-                      t("Each Alexa device that has spoken to 24bit7 and the playlist each of its phrases runs. Greyed, "
-                        "the phrase copies the settings of a playlist you have; in full colour, the device has its own. "
-                        "Click a row for its page, and click the device's name to rename it. A new device appears here "
-                        "the first time it speaks."))
+                      t("Each Alexa device that has spoken to 24bit7 and what each of its phrases uses: its Own "
+                        "Settings, one of your playlists, or another device's settings. Click a row to change it, "
+                        "and click the device's name to rename it. A new device appears here the first time it speaks."))
         self._device_id = None
         self._device_tabs = tk.Frame(box)
         self._device_tabs.grid(row=0, column=0, sticky="w")
@@ -3284,12 +3267,6 @@ class SettingsTab(tk.Frame):
         self._device_rows_box = tk.Frame(box, bd=1, relief="solid", bg=PALETTE.get("field_bg") or box.cget("bg"))
         self._device_rows_box.grid(row=2, column=0, sticky="we")
         self._device_rows = []
-        self._device_restore = tk.Label(box, text=t("Restore Default Device Playlists"), fg=PALETTE["button_fg"],
-                                        font=HELP_FONT, cursor="hand2")
-        self._device_restore.grid(row=3, column=0, sticky="w", pady=(8, 0))
-        self._device_restore.bind("<Button-1>", lambda e: self._device_restore_defaults())
-        Tooltip(self._device_restore, t("Every phrase of this device back to the standard playlist of its kind; the "
-                                        "device's own playlists are deleted."))
 
     def _devices_refresh(self):
         """The device tabs, the chosen device's header and its four phrase rows, as things stand."""
@@ -3308,10 +3285,8 @@ class SettingsTab(tk.Frame):
             tk.Label(self._device_head, text=t("Say a command on an Alexa device and it appears here."),
                      fg=PALETTE["help_fg"], font=HELP_FONT).pack(anchor="w")
             self._device_rows_box.grid_remove()
-            self._device_restore.grid_remove()
             return
         self._device_rows_box.grid()
-        self._device_restore.grid()
         for device_id, name, zone, heard in rows:
             on = device_id == self._device_id
             cell = tk.Frame(self._device_tabs)
@@ -3324,7 +3299,7 @@ class SettingsTab(tk.Frame):
             tab.bind("<Button-1>", lambda e, d=device_id: self._device_pick(d))
             tab.bind("<Double-Button-1>", lambda e, d=device_id, n=name: self._device_rename(d, n))
             tab.bind("<Button-3>", lambda e, d=device_id, n=name: self._device_rename(d, n))
-            Tooltip(tab, t("Click to see this device's playlists; double-click to rename it."))
+            Tooltip(tab, t("Click to see this device's phrases; double-click to rename it."))
         device_id, name, zone, heard = next(r for r in rows if r[0] == self._device_id)
         head = self._device_head
         line = tk.Frame(head)
@@ -3347,7 +3322,7 @@ class SettingsTab(tk.Frame):
         remove = tk.Label(line, text=t("Remove"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
         remove.pack(side="right")
         remove.bind("<Button-1>", lambda e: self._device_remove())
-        Tooltip(remove, t("Forgets this device and its own playlists. It comes back the next time it speaks to 24bit7."))
+        Tooltip(remove, t("Forgets this device and its own settings. It comes back the next time it speaks to 24bit7."))
         switch_var = tk.BooleanVar(value=bool(zone) and zone not in voice.switch_unticked())
         switch = ttk.Checkbutton(head, text=t("Enable Switch To"), variable=switch_var,
                                  command=lambda: voice.set_switch_enabled(zone, switch_var.get()))
@@ -3360,26 +3335,25 @@ class SettingsTab(tk.Frame):
         if not zone:
             switch.state(["disabled"])
         self._device_switch = switch
-        for phrase, label, playlist, own in devices.rows(device_id):
-            text = t("{phrase}: {name}", phrase=t(label), name=playlist["name"]) if playlist else t(label)
-            colour = (PALETTE["ai_purple"] if playlist and playlist["kind"] == "vibe" else PALETTE["text"]) if own \
-                else PALETTE["help_fg"]
-            row = PickRow(self._device_rows_box, text, fg=colour, bg=bg, fit=True, font=HELP_FONT, tag_font="S24.small",
-                          chosen=getattr(self, "_from_device", None) == (device_id, phrase),   # the row whose page is open
-                          tag=t("Standard") if not own and playlist and playlist.get("standard") else "")
+        for phrase, label, use, shown in devices.rows(device_id):
+            own = use == devices.OWN
+            text = t("{phrase}: {name}", phrase=t(label), name=shown)
+            row = PickRow(self._device_rows_box, text, fg=PALETTE["text"] if own else PALETTE["help_fg"], bg=bg, fit=True,
+                          font=HELP_FONT, tag_font="S24.small",
+                          chosen=getattr(self, "_from_device", None) == (device_id, phrase))   # the row whose page is open
             row.configure(cursor="hand2")
             row.pack(fill="x", padx=3, pady=1)
             row.bind("<Button-1>", lambda e, ph=phrase: self._device_slot_page(self._device_id, ph))
             if own:
-                Tooltip(row, t("{device}'s own playlist for \"{phrase}\". Click for its page.",
+                Tooltip(row, t("{device}'s Own Settings for \"{phrase}\". Click to set them up.",
                                device=name or t("Device"), phrase=t(label)))
             else:
-                Tooltip(row, t("Runs {name} as it is when {device} asks. Click for its page, where you can give "
-                               "{device} its own.", name=playlist["name"] if playlist else t(label), device=name or t("Device")))
-            self._device_rows.append((phrase, row, playlist, own))
+                Tooltip(row, t("\"{phrase}\" on {device} runs {name}. Click to change what it uses.",
+                               name=shown, device=name or t("Device"), phrase=t(label)))
+            self._device_rows.append((phrase, row, use, shown))
         if self._device_rows:
-            width = max(scaled(self._device_rows_box, 220), max(r.winfo_reqwidth() for _p, r, _b, _o in self._device_rows))
-            for _p, r, _b, _o in self._device_rows:
+            width = max(scaled(self._device_rows_box, 220), max(r.winfo_reqwidth() for _p, r, _u, _s in self._device_rows))
+            for _p, r, _u, _s in self._device_rows:
                 r.configure(width=width)
         tabs.use_fonts(self._device_head)
 
@@ -3394,13 +3368,18 @@ class SettingsTab(tk.Frame):
             return
         new = new.strip() or t("Device")
         voice.update_device(device_id, name=new)
+        devices.rename_own(device_id)   # "Sonos: Music like" follows the device's name
+        opened = getattr(self, "_from_device", None)
+        if opened and opened[0] == device_id:
+            self._device_slot_page(*opened)
+            return
         self._devices_refresh()
 
     def _device_remove(self):
         if self._device_id is None:
             return
         name = devices.name_of(self._device_id)
-        if not messagebox.askyesno(t("Remove Device"), t("Remove {name}? Its own playlists go with it. It comes back the "
+        if not messagebox.askyesno(t("Remove Device"), t("Remove {name}? Its own settings go with it. It comes back the "
                                                           "next time it speaks to 24bit7.", name=name), parent=self):
             return
         gone = {b["id"] for b in buttons.of_device(self._device_id)}
@@ -3417,93 +3396,114 @@ class SettingsTab(tk.Frame):
         self._buttons_refresh()
         self._button_fill_page()
 
-    def _device_restore_defaults(self):
-        if self._device_id is None:
-            return
-        name = devices.name_of(self._device_id)
-        if not messagebox.askyesno(t("Restore Default Device Playlists"),
-                                   t("Every phrase of {name} back to the standard playlist of its kind? Its own playlists "
-                                     "are deleted.", name=name), parent=self):
-            return
-        gone = {b["id"] for b in buttons.of_device(self._device_id)}
-        devices.restore_defaults(self._device_id)
-        opened = getattr(self, "_from_device", None)
-        if opened and opened[0] == self._device_id:   # its page now shows the standard, strip and all
-            self._device_slot_page(*opened)
-            return
-        if self._button_id in gone:
-            self._button_id = None
-        self._buttons_refresh()
-
     def _device_slot_page(self, device_id, phrase):
         """
-        A Devices row clicked (Ben, 3 Nov 2026): the page on the right opens with Copy Settings From on its
-        first row; the device's own playlist shows its settings below, a copied one stops there. No pop-up.
+        A Devices row clicked: the page on the right is the device's for that phrase, Use on its first row
+        (2 Dec 2026). Its Own Settings are made the first time they're needed, so they're there to switch back to.
         """
         if device_id is None:
             return
         self._use_side("devices")
         self._from_device = (device_id, phrase)
-        playlist = next((b for ph, _l, b, _o in devices.rows(device_id) if ph == phrase), None)
-        self._button_id = playlist["id"] if playlist else None
+        self._button_id = devices.own_for(device_id, phrase)["id"]
         self._fill_button_list()
         self._devices_refresh()
         self._button_fill_page()
 
+    def _device_use_items(self, device_id, phrase):
+        """The Use list (Ben, 2 Dec 2026): Own Settings, your playlists, then the other devices, greyed where it'd chain."""
+        name = devices.name_of(device_id)
+        label = t(dict(devices.PHRASES).get(phrase, phrase))
+        items = [(devices.OWN, t("Own Settings"), t("{device}'s own, set up on this page.", device=name), "")]
+        mine = [b for b in buttons.for_voice() if b.get("kind")]   # a blank slate has nothing to build
+        for i, b in enumerate(mine):
+            line = t(buttons.label_of(b["kind"]))
+            items.append((b["id"], b["name"], line, "rule" if i == 0 else "ai" if b["kind"] == "vibe" else ""))
+        followed = devices.followers(device_id, phrase)
+        first = True
+        for other, other_name, _zone, _heard in voice.devices():
+            if other == str(device_id):
+                continue
+            shown = t("{device} settings", device=other_name or t("Device"))
+            if devices.can_follow(device_id, phrase, other):
+                items.append(("@" + other, shown, t("{device}'s own settings for \"{phrase}\".", device=other_name,
+                                                    phrase=label), "rule" if first else ""))
+                first = False
+            elif followed:
+                items.append(("@" + other, shown, t("Not offered: another device uses {device}'s settings.", device=name),
+                              "off"))
+            else:
+                what = next((s for ph, _l, _u, s in devices.rows(other) if ph == phrase), "")
+                items.append(("@" + other, shown, t("Not offered: {device} uses {what}.", device=other_name, what=what),
+                              "off"))
+        return items
+
     def _build_device_strip(self, head, button):
         """
-        The first row of a page opened from a Devices row (Ben, 3 Nov 2026): "Copy Settings From: [playlist]".
-        Ticked, the phrase runs the playlist chosen as it is, any kind, and the page stops there; the playlist it
-        runs now is chosen. Unticked, the device has its own copy of it, set up below; the list shows what it was
-        copied from, greyed. Unticking makes the copy; ticking again asks, then deletes the device's own.
+        The top of a device's page (Ben, 2 Dec 2026): "Sonos: Music like", then Use: its Own Settings, one of
+        your playlists, or another device's settings, from a list with a line under each. On Own Settings the
+        page below is the device's own, with Reset to Default beside Use; on anything else a line says what runs
+        and the page stops there, the device's own kept for switching back. No Name or Title in Menu.
         """
         device_id, phrase = self._from_device
-        label = dict(devices.PHRASES).get(phrase, phrase)
+        label = t(dict(devices.PHRASES).get(phrase, phrase))
         name = devices.name_of(device_id)
-        own = button.get("device") == str(device_id)
-        line = tk.Frame(head)
-        line.grid(row=0, column=0, sticky="nw")
-        self._device_strip, self._device_linked = line, not own
-        var = tk.BooleanVar(value=not own)
-        tick = ttk.Checkbutton(line, text=t("Copy Settings From:"), variable=var)
-        tick.pack(side="left")
-        choices = buttons.for_voice()   # Radio has no seed, so no phrase can run it
-        names = [b["name"] for b in choices]
-        if own:
-            source = buttons.get(button.get("copied_from") or "")
-            shown_name = source["name"] if source is not None and not source.get("device") else ""
+        use = devices.use_of(device_id, phrase)
+        strip = tk.Frame(head)
+        strip.grid(row=0, column=0, sticky="nw")
+        self._device_strip, self._device_linked = strip, use != devices.OWN
+        tk.Label(strip, text=t("{device}: {phrase}", device=name, phrase=label), font=HEADING_FONT,
+                 fg=PALETTE["button_fg"]).pack(anchor="w")
+        row = tk.Frame(strip)
+        row.pack(anchor="w", pady=(8, 0))
+        tk.Label(row, text=t("Use"), font=LABEL_FONT).pack(side="left")
+        shown = next((s for ph, _l, _u, s in devices.rows(device_id) if ph == phrase), t("Own Settings"))
+        pick_button = tk.Label(row, text=shown + "   ▾", cursor="hand2", padx=10, pady=2, anchor="w",
+                               bg=PALETTE["field_bg"], fg=PALETTE["text"], highlightthickness=1,
+                               highlightbackground=PALETTE["button_fg"], highlightcolor=PALETTE["button_fg"])
+        pick_button.pack(side="left", padx=(10, 0))
+        Tooltip(pick_button, t("What \"{phrase}\" runs on {device}: its Own Settings, set up below, one of your "
+                               "playlists as it is, or another device's own settings.", phrase=label, device=name))
+        state = {"list": None}
+
+        def picked(code):
+            if code != use and devices.set_use(device_id, phrase, code):
+                self._device_slot_page(device_id, phrase)
+
+        def open_list(_e=None):
+            if state["list"] is not None and state["list"].open:
+                state["list"].close()
+                return
+            state["list"] = tabs.ChoiceList(pick_button, self._device_use_items(device_id, phrase), picked, chosen=use)
+            self._device_use_list = state["list"]
+        pick_button.bind("<Button-1>", open_list)
+        self._device_use_button, self._device_use_open, self._device_use_pick = pick_button, open_list, picked
+        self._device_reset_link = None
+        if use == devices.OWN:
+            reset = tk.Label(row, text=t("Reset to Default"), fg=PALETTE["button_fg"], font=HELP_FONT, cursor="hand2")
+            reset.pack(side="left", padx=(28, 0))
+            reset.bind("<Button-1>", lambda e: self._device_reset(device_id, phrase))
+            Tooltip(reset, t("Puts these settings back to how 24bit7 ships them, after asking."))
+            self._device_reset_link = reset
+            return
+        if use.startswith("@"):
+            what = t("{device}'s own settings for \"{phrase}\"", device=devices.name_of(use[1:]), phrase=label)
         else:
-            shown_name = button["name"]
-        pick = tk.StringVar(value=shown_name)
-        cb = TCombobox(line, textvariable=pick, values=names, state="disabled" if own else "readonly",
-                       width=max(14, max((len(n) for n in names), default=10) + 2))
-        cb.pack(side="left", padx=(6, 0))
-        self._device_strip_tick, self._device_strip_from = tick, cb
+            what = shown
+        tk.Label(strip, text=t("Runs {what} as it is. Its settings are on its own page; {device}'s own are kept for "
+                               "when you switch back.", what=what, device=name),
+                 fg=PALETTE["help_fg"], font=HELP_FONT, anchor="w", justify="left",
+                 wraplength=scaled(strip, 640)).pack(anchor="w", pady=(10, 0))
 
-        def chosen_id():
-            return next((b["id"] for b in buttons.for_voice() if b["name"] == pick.get()), None)
-
-        def picked(_e=None):
-            cb.selection_clear()
-            if var.get():
-                devices.link(device_id, phrase, chosen_id())
-                self._device_slot_page(device_id, phrase)
-        cb.bind("<<ComboboxSelected>>", picked)
-
-        def ticked():
-            if not var.get() and not own:   # its own copy, to set up below
-                made = devices.make_own(device_id, phrase, ("copy", chosen_id() or button["id"]))
-                self._device_slot_page(device_id, phrase)
-            elif var.get() and own:
-                target = buttons.get(chosen_id() or "") or buttons.standard(devices.PHRASE_KINDS[phrase])
-                if not messagebox.askyesno(t("Copy Settings From"), t(
-                        "{device}'s own playlist for \"{phrase}\" is deleted, and \"{phrase}\" runs {name}.",
-                        device=name, phrase=t(label), name=target["name"] if target else t(label)), parent=self):
-                    var.set(False)
-                    return
-                devices.link(device_id, phrase, target["id"] if target else None)
-                self._device_slot_page(device_id, phrase)
-        tick.configure(command=ticked)
+    def _device_reset(self, device_id, phrase):
+        """Reset to Default on a device's page: its Own Settings for the phrase as 24bit7 ships them, after asking."""
+        label = t(dict(devices.PHRASES).get(phrase, phrase))
+        if not messagebox.askyesno(t("Reset to Default"), t(
+                "Put {device}'s settings for \"{phrase}\" back to how 24bit7 ships them? This can't be undone.",
+                device=devices.name_of(device_id), phrase=label), parent=self):
+            return
+        devices.reset_own(device_id, phrase)
+        self._device_slot_page(device_id, phrase)
 
     def _draw_preview(self):
         """

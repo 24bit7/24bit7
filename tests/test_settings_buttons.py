@@ -196,13 +196,19 @@ def test_inner_circle_sits_on_a_matching_page_and_its_dials_keep_in_step(app, ui
     assert not ui.errors, ui.errors[0]
 
 
-def test_the_kind_row_changes_the_kind_except_on_a_standard_playlist(app, ui):
+def test_the_kind_row_changes_the_kind_on_every_playlist_and_clears_the_source(app, ui):
+    """Ben, 2 Dec 2026: Kind changes on the standard playlists too, and changing it clears the Source."""
     import buttons
     p = pick_button(ui, "Similar Artists")
     page = inner_page(ui, "Sources")
     own = [cb for cb in ui.settings._kind_boxes if cb.winfo_exists()]
-    assert [cb.get() for cb in own] == ["Artist Matching"] and own[0].instate(["disabled"]), \
-        "a standard playlist's own kind is greyed: a voice phrase runs it (2 Dec 2026)"
+    assert [cb.get() for cb in own] == ["Artist Matching"] and not own[0].instate(["disabled"])
+    own[0].set("Track Matching")
+    own[0].event_generate("<<ComboboxSelected>>")
+    ui.pump(0.5)
+    changed = buttons.get(p.button["id"])
+    assert changed["kind"] == "tracks" and changed["standard"] == "", "an ordinary playlist now"
+    assert not buttons.source_chosen({"kind": changed["kind"], "settings": changed["settings"]}), "the Source to choose again"
     p = pick_button(ui, "Artist + Guests")
     ui.pump(0.3)
     boxes = [cb for cb in ui.settings._kind_boxes if cb.winfo_exists()]
@@ -236,7 +242,7 @@ def test_a_second_source_has_its_own_tab_and_the_mix_section_appears(app, ui):
     assert "Mix" not in texts and "Drift from" not in texts, "the Mix section went with Combine (1 Dec 2026)"
     assert "The Finished Playlist" in texts and "When This Playlist Ends" in texts and "More Options" in texts
     assert not hasattr(s._button_pages[0], "add_source") and s._add_source_link.cget("text") == "+ Add Source",         "the link moves from the Source bar to the end of the tabs"
-    assert "Remove This Source" not in texts, "a standard playlist keeps its own first source"
+    assert "Remove This Source" in texts, "a standard playlist's own first source can go too (2 Dec 2026)"
     pane.select(1)
     ui.pump(0.2)
     assert "Remove This Source" in shown_labels(inner_page(ui, "Sources")), "the one added can go"

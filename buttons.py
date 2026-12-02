@@ -161,7 +161,7 @@ def blank(name, kind):
             "subtitle": "",                # Title in Menu: how its row reads in a menu (a parent's own row, or a child's)
             "made": "",                    # the ready-made recipe it was made as (READY_MADE key), if any
             "device": "",                  # the Alexa device whose phrase it is: off the Play tab, in the Devices box
-            "copied_from": "",             # a device's own: the playlist it was copied from, for Copy Settings From
+            "copied_from": "",             # from Copy Settings From (3 Nov to 2 Dec 2026): kept in old data, unused
             "lane": ""}                    # Radio: the lane it plays; blank, the last lane played
 
 
@@ -515,14 +515,15 @@ def add_config(button_id, kind, blank_source=False):
 def remove_config(button_id, index):
     """
     Takes config `index` off a playlist. Index 0 is the playlist's own: the next config moves up
-    into its place, or with none left the playlist is a blank slate again. A standard playlist
-    keeps its own.
+    into its place, or with none left the playlist is a blank slate again. A standard playlist's
+    own can go too, and it's then an ordinary playlist (2 Dec 2026).
     """
     items = load()
     b = next(x for x in items if x["id"] == button_id)
-    if not 0 <= index < len(configs(b)) or (index == 0 and b.get("standard")):
+    if not 0 <= index < len(configs(b)):
         return get(button_id)
     if index == 0:
+        b["standard"] = ""   # its own source gone: an ordinary playlist now (2 Dec 2026: nothing is locked)
         if b["configs"]:
             first = b["configs"].pop(0)
             b["kind"], b["settings"], b["filters"] = first["kind"], first["settings"], list(first.get("filters") or [])
@@ -558,13 +559,17 @@ def set_config_kind(button_id, index, kind, source=None):
     """
     Changes a config's kind (index 0 is the playlist's own): its settings start again from the
     standard playlist of the new kind, or the kind's shipped defaults. A standard playlist's own
-    kind can't change. source: what its source becomes ("" for blank, to be chosen; 2 Dec 2026),
+    kind changes too, and it's then an ordinary playlist. source: what its source becomes ("" for
+    blank, to be chosen; 2 Dec 2026),
     else the standard's. The playlist's one set of filters stays (sync_stack). Returns the playlist.
     """
     items = load()
     b = next(x for x in items if x["id"] == button_id)
-    if kind not in KIND_NAMES or (index == 0 and b.get("standard")) or is_radio(b):
+    if kind not in KIND_NAMES or is_radio(b):
         return b
+    if index == 0:
+        b["standard"] = ""   # a standard playlist whose Kind changes is an ordinary one (Ben, 2 Dec 2026): voice
+                             # runs devices' Own Settings now, and .env no longer mirrors it
     base = standard(kind)
     settings = dict(base["settings"]) if base and base["id"] != button_id else template_settings(kind)
     if source is not None and kind in SOURCE_KEYS:
@@ -1126,6 +1131,14 @@ def template_settings(kind):
     return settings_from(lambda key, default=None: default, kind)
 
 
+def shipped_settings(kind):
+    """How 24bit7 ships a kind for a device's Own Settings (Reset to Default, 2 Dec 2026): the template, Top Tracks as shipped."""
+    settings = template_settings(kind)
+    if kind == "top":
+        settings.update(SHIPPED_TOP)
+    return settings
+
+
 def radio_settings(base=None):
     """
     A new Radio playlist's settings: the standard Similar Artists playlist's Radio keys (what Radio read
@@ -1604,16 +1617,17 @@ def upgrade():
                 engine.print(t("Note: the filter {filter} applied to {name} only. Filters belong to playlists now: "
                                "tick it on a playlist under Settings > Playlists if you still want it.",
                                filter=f.get("name", ""), name=shown_name))
+        record = device_data.setdefault(device_id, devices.tidy({}))   # devices._adopt_use settles what each phrase uses
         if not profile:
             continue
-        record = device_data.setdefault(device_id, devices.blank())
         merged = dict(env, **profile)
         made = []
-        for kind, label in KINDS:
+        for kind, _label in KINDS:
             own_settings = settings_from(merged.get, kind)
             if own_settings == by_kind[kind]["settings"]:
                 continue
-            b = blank(f"{shown_name} {t(label)}", kind)
+            phrase = next(ph for ph, k in devices.PHRASE_KINDS.items() if k == kind)
+            b = blank(devices.own_name(shown_name, phrase), kind)   # its Own Settings for the phrase (2 Dec 2026)
             b["settings"], b["filters"], b["device"] = own_settings, list(shared), str(device_id)
             items.append(b)
             made.append(b)
@@ -1621,7 +1635,7 @@ def upgrade():
                 if phrase_kind == kind:
                     record["buttons"][phrase] = b["id"]
         if made:
-            engine.print(t("Note: {name} had settings of its own. They're now its own playlists under Settings > "
+            engine.print(t("Note: {name} had settings of its own. They're now its Own Settings under Settings > "
                            "Devices ({names}), which its voice commands run.",
                            name=shown_name, names=", ".join(x["name"] for x in made)))
     for b in items:
@@ -1629,6 +1643,7 @@ def upgrade():
     save(arrange_shipped(items))   # last, so the devices above were compared with the settings the user had
     devices.save(device_data)
     _set_meta(RADIO_ADOPTED_KEY, "1")   # a fresh install has Radio as shipped: no 1.31.0 step to come
+    _set_meta(devices.USE_KEY, "1")     # every device known so far has a record above; one heard later starts on Own
 
 
 # --- running one ------------------------------------------------------------------------------

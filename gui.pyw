@@ -3171,9 +3171,11 @@ class PlayTab(tk.Frame):
         off-the-row state any more (2 Nov 2026): a playlist is a button or a device's. Its children come out
         onto the row; one 24bit7 ships comes back with Restore Default Playlists.
         """
+        import devices
         if not messagebox.askyesno(t("Delete Playlist"),
                                    t("Delete {name}? Its page and settings go with it. Restore Default Playlists brings "
-                                     "back one 24bit7 ships.", name=button["name"]), parent=self):
+                                     "back one 24bit7 ships.", name=button["name"]) + devices.going_line(button["id"]),
+                                   parent=self):
             return
         buttons.remove(button["id"])
         self.refresh_buttons()

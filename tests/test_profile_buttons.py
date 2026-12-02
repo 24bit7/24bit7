@@ -21,13 +21,11 @@ def test_playlists_and_devices_are_in_a_profile_without_their_shortcuts(app):
     assert "buttons" in p.META_KEYS and "devices" in p.META_KEYS
     sunday = buttons.add("Sunday", "tracks")
     buttons.set_shortcut(sunday["id"], "Ctrl+Alt+9")
-    record = devices.for_device(KITCHEN)
-    record["buttons"]["tracks_like"] = sunday["id"]
-    devices.update(KITCHEN, buttons=record["buttons"])
+    assert devices.set_use(KITCHEN, "tracks_like", sunday["id"])
     snap = p.snapshot()
     saved = json.loads(snap["meta"]["buttons"])
     assert [b["name"] for b in saved][-1] == "Sunday" and all(b["shortcut"] == "" for b in saved)
-    assert json.loads(snap["meta"]["devices"])[KITCHEN]["buttons"]["tracks_like"] == sunday["id"]
+    assert json.loads(snap["meta"]["devices"])[KITCHEN]["use"]["tracks_like"] == sunday["id"]
     assert buttons.get(sunday["id"])["shortcut"] == "Ctrl+Alt+9", "the snapshot doesn't touch the real one"
 
 
@@ -35,9 +33,7 @@ def test_loading_brings_playlists_and_devices_back_and_keeps_the_pcs_shortcuts(a
     p, buttons, devices = mods()
     sunday = buttons.add("Sunday", "tracks")
     buttons.set_settings(sunday["id"], dict(sunday["settings"], SIMILAR_TRACK_COUNT="7"))
-    record = devices.for_device(KITCHEN)
-    record["buttons"]["tracks_like"] = sunday["id"]
-    devices.update(KITCHEN, buttons=record["buttons"])
+    assert devices.set_use(KITCHEN, "tracks_like", sunday["id"])
     buttons.set_shortcut(sunday["id"], "Ctrl+Alt+9")
     p.save("DJ")
     assert not p.changed("DJ")
@@ -45,7 +41,7 @@ def test_loading_brings_playlists_and_devices_back_and_keeps_the_pcs_shortcuts(a
     assert not p.changed("DJ"), "a shortcut is the PC's, not the profile's"
     buttons.set_settings(sunday["id"], dict(buttons.get(sunday["id"])["settings"], SIMILAR_TRACK_COUNT="12"))
     assert p.changed("DJ")
-    devices.update(KITCHEN, buttons=devices.blank()["buttons"])
+    devices.update(KITCHEN, buttons=devices.blank()["buttons"], use=devices.blank()["use"])
     buttons.remove(sunday["id"])
     p.apply(p.read("DJ"))
     back = buttons.get(sunday["id"])
@@ -77,9 +73,7 @@ def test_an_older_profile_loads_into_the_standard_playlists(app):
     with open(p._path("Old"), "w", encoding="utf-8") as fh:
         json.dump(data, fh)
     sunday = buttons.add("Sunday", "tracks")
-    record = devices.for_device(KITCHEN)
-    record["buttons"]["tracks_like"] = sunday["id"]
-    devices.update(KITCHEN, buttons=record["buttons"])
+    assert devices.set_use(KITCHEN, "tracks_like", sunday["id"])
     assert not p.changed("Old"), "not changed by settings it never held"
     data["env"]["SIMILAR_TRACK_COUNT"] = "9"
     with open(p._path("Old"), "w", encoding="utf-8") as fh:

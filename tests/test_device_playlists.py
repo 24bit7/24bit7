@@ -1,103 +1,199 @@
 """
-The Device Playlists box's model (Ben, 2 Nov 2026). A device's phrases are its slots: Music like, Songs by,
-Tracks like this and Genre. A slot runs the standard playlist of its kind until the device is given its
-own, a playlist marked with the device's id that lives in the box, not on the Play tab, and can be of any
-kind (a phrase runs whatever the listener gives it). Reset puts a slot back; Restore does all four.
+What a device's voice phrases run (Ben, 2 Dec 2026, "Yes, as drawn", mockups/device_use.html version 3).
+A device's phrases are its slots: Music like, Songs by, Tracks like this and Genre. Each uses one of three
+things: its Own Settings (a playlist marked with the device's id, never on the Play tab, made from how
+24bit7 ships the phrase's kind, with Reset to Default), one of your playlists as it is, or another
+device's Own Settings for the same phrase, with no chains. Before this a phrase ran the device's own
+playlist, a playlist chosen with Copy Settings From, or the standard playlist of its kind; the upgrade
+turns those into Own Settings and Use, so nothing changes what plays.
 """
 
+import json
+
 ECHO = "amzn1.ask.device.ECHO"
+DOT = "amzn1.ask.device.DOT"
+SONOS = "amzn1.ask.device.SONOS"
 
 
-def echo(app, name="Kitchen Echo"):
+def hear(app, device_id=ECHO, name="Kitchen Echo", zone="Kitchen"):
     v = app.voice
-    v._hear_device(ECHO)
-    v.update_device(ECHO, name=name, zone="Kitchen")
+    v._hear_device(device_id)
+    v.update_device(device_id, name=name, zone=zone)
 
 
-def test_a_fresh_device_runs_the_standards_and_its_rows_say_so(app):
+def by_name(buttons, name):
+    return next(b for b in buttons.load() if b["name"] == name)
+
+
+def test_a_new_device_runs_its_own_settings_made_from_the_shipped_defaults(app):
     import buttons
     import devices
-    echo(app)
+    hear(app)
     assert [label for _p, label in devices.PHRASES] == ["Music like", "Songs by", "Tracks like this", "Genre"], "as spoken"
-    rows = devices.rows(ECHO)
-    assert [(phrase, b["name"], own) for phrase, _label, b, own in rows] == [
-        ("music_like", "Similar Artists", False), ("songs_by", "Artist's Top Tracks", False),
-        ("tracks_like", "Similar Tracks", False), ("play_something", "AI Playlist", False)]
+    assert [(phrase, use, shown) for phrase, _l, use, shown in devices.rows(ECHO)] == [
+        ("music_like", devices.OWN, "Own Settings"), ("songs_by", devices.OWN, "Own Settings"),
+        ("tracks_like", devices.OWN, "Own Settings"), ("play_something", devices.OWN, "Own Settings")]
+    assert buttons.of_device(ECHO) == [], "nothing made until a phrase needs it"
+    row = [b["name"] for b in buttons.shown()]
+    own = devices.playlist_for(ECHO, "music_like")
+    assert own["device"] == ECHO and own["kind"] == "artists" and own["name"] == "Kitchen Echo: Music like"
+    assert own["settings"] == buttons.shipped_settings("artists"), "how 24bit7 ships the kind, not the standard's"
+    assert devices.playlist_for(ECHO, "more_artists")["id"] == own["id"], "the intents that mean the phrase too"
+    assert [b["name"] for b in buttons.shown()] == row, "never on the Play tab"
+    assert devices.playlist_for(ECHO, "play_something")["kind"] == "vibe"
     assert devices.name_of(ECHO) == "Kitchen Echo" and devices.name_of("nobody") == "Device"
 
 
-def test_make_own_copies_into_the_box_and_reset_puts_the_standard_back(app):
+def test_with_no_device_to_say_whose_the_phrase_runs_the_standard_and_makes_nothing(app):
     import buttons
     import devices
-    echo(app)
-    before = [b["name"] for b in buttons.shown()]
-    own = devices.make_own(ECHO, "music_like")
-    assert own["device"] == ECHO and own["kind"] == "artists" and own["name"] == "Kitchen Echo Similar Artists"
-    assert own["settings"] == buttons.standard("artists")["settings"], "a copy of the standard to start from"
-    assert [b["name"] for b in buttons.shown()] == before, "not on the Play tab"
-    assert [b["name"] for b in buttons.of_device(ECHO)] == ["Kitchen Echo Similar Artists"]
-    rows = {phrase: (b["name"], is_own) for phrase, _label, b, is_own in devices.rows(ECHO)}
-    assert rows["music_like"] == ("Kitchen Echo Similar Artists", True) and rows["songs_by"][1] is False
-    assert devices.playlist_for(ECHO, "music_like")["id"] == own["id"]
-    assert devices.playlist_for(ECHO, "more_artists")["id"] == own["id"], "the intents that mean the phrase too"
-    # a second own for the same slot replaces the first
-    again = devices.make_own(ECHO, "music_like", ("template", "inner_circle"))
-    assert again["made"] == "inner_circle" and again["name"] == "Kitchen Echo Similar Artists"
-    assert buttons.get(own["id"]) is None, "the earlier own playlist for the slot is gone"
-    devices.reset(ECHO, "music_like")
-    assert buttons.get(again["id"]) is None and buttons.of_device(ECHO) == []
-    assert devices.playlist_for(ECHO, "music_like")["standard"] == "artists"
+    assert devices.playlist_for("", "songs_by")["standard"] == "top"
+    assert devices.playlist_for("unknown device", "songs_by")["standard"] == "top"
+    assert all(not b.get("device") for b in buttons.load()), "no Own Settings for a stranger"
 
 
-def test_a_phrase_can_run_any_kind_the_listener_gives_it(app):
+def test_use_runs_one_of_your_playlists_as_it_is_and_says_where_it_is_used(app):
     import buttons
     import devices
-    echo(app)
-    consensus = next(b for b in buttons.load() if b["name"] == "Consensus")
-    hijack = devices.make_own(ECHO, "songs_by", ("copy", consensus["id"]))
-    assert hijack["kind"] == "artists" and hijack["device"] == ECHO and hijack["parent"] == ""
-    assert hijack["name"] == "Kitchen Echo Similar Artists"
-    assert devices.playlist_for(ECHO, "songs_by")["id"] == hijack["id"], "Songs by runs an Artist Matching playlist now"
-    assert buttons.get(consensus["id"])["name"] == "Consensus", "the original is untouched"
-    assert devices.playlist_for("someone-else", "songs_by")["standard"] == "top"
+    hear(app)
+    consensus = by_name(buttons, "Consensus")
+    assert devices.set_use(ECHO, "songs_by", consensus["id"])
+    assert devices.playlist_for(ECHO, "songs_by")["id"] == consensus["id"], "any kind, for any phrase"
+    assert buttons.of_device(ECHO) == [], "no copy made"
+    row = next(r for r in devices.rows(ECHO) if r[0] == "songs_by")
+    assert row[2:] == (consensus["id"], "Consensus")
+    assert devices.used_by(consensus["id"]) == [ECHO] and devices.uses_of(consensus["id"]) == [(ECHO, "songs_by")]
+    assert devices.used_line(consensus["id"]) == 'Used by Kitchen Echo for "Songs by".'
+    assert devices.going_line(consensus["id"]) == ' Kitchen Echo\'s "Songs by" goes back to its Own Settings.'
+    assert devices.set_use(ECHO, "music_like", consensus["id"])
+    assert devices.going_line(consensus["id"]).endswith("go back to their Own Settings.")
+    # refused: a device's own, Radio, a phrase that isn't one
+    own = devices.own_for(ECHO, "tracks_like")
+    assert not devices.set_use(ECHO, "genre_x", consensus["id"])
+    assert not devices.set_use(ECHO, "tracks_like", own["id"])
+    radio = next((b for b in buttons.load() if buttons.is_radio(b)), None)
+    if radio is not None:
+        assert not devices.set_use(ECHO, "tracks_like", radio["id"])
+    # a used playlist deleted: the phrase goes back to its Own Settings
+    buttons.remove(consensus["id"])
+    assert devices.use_of(ECHO, "songs_by") == devices.OWN
+    assert devices.playlist_for(ECHO, "songs_by")["device"] == ECHO
+    assert devices.set_use(ECHO, "songs_by", devices.OWN) and devices.use_of(ECHO, "songs_by") == devices.OWN
 
 
-def test_restore_defaults_and_forget_take_the_devices_playlists_with_them(app):
+def test_another_devices_settings_with_no_chains(app):
+    import devices
+    hear(app)
+    hear(app, SONOS, "Sonos", "Sonos")
+    hear(app, DOT, "Echo Dot", "Bedroom")
+    sonos_own = devices.own_for(SONOS, "music_like")
+    assert devices.set_use(ECHO, "music_like", "@" + SONOS)
+    assert devices.playlist_for(ECHO, "music_like")["id"] == sonos_own["id"]
+    assert next(r for r in devices.rows(ECHO) if r[0] == "music_like")[3] == "Sonos settings"
+    assert devices.followers(SONOS, "music_like") == [ECHO]
+    assert not devices.can_follow(ECHO, "music_like", ECHO), "not itself"
+    assert not devices.set_use(DOT, "music_like", "@" + ECHO), "the Echo follows the Sonos: no chains"
+    assert not devices.set_use(SONOS, "music_like", "@" + DOT), "something follows the Sonos, so it can't follow"
+    assert devices.set_use(SONOS, "songs_by", "@" + DOT), "another phrase is free"
+    devices.forget(SONOS)
+    assert devices.use_of(ECHO, "music_like") == devices.OWN, "its follower goes back to its Own Settings"
+    assert SONOS not in devices.load()
+
+
+def test_reset_to_default_puts_the_own_settings_back_as_shipped(app):
     import buttons
     import devices
-    echo(app)
-    devices.make_own(ECHO, "music_like")
-    devices.make_own(ECHO, "tracks_like")
+    hear(app)
+    own = devices.own_for(ECHO, "music_like")
+    buttons.set_config_kind(own["id"], 0, "tracks")
+    items = buttons.load()
+    next(b for b in items if b["id"] == own["id"])["subtitle"] = "Mine"
+    buttons.save(items)
+    changed = buttons.get(own["id"])
+    assert changed["kind"] == "tracks" and changed["subtitle"] == "Mine"
+    back = devices.reset_own(ECHO, "music_like")
+    assert back["id"] == own["id"] and back["name"] == "Kitchen Echo: Music like", "same playlist, same name"
+    assert back["kind"] == "artists" and back["subtitle"] == "" and back["configs"] == []
+    assert back["settings"] == buttons.shipped_settings("artists")
+    assert devices.own_for(ECHO, "music_like")["id"] == own["id"]
+
+
+def test_a_renamed_device_renames_its_own_settings(app):
+    import devices
+    hear(app)
+    own = devices.own_for(ECHO, "tracks_like")
+    app.voice.update_device(ECHO, name="Kitchen")
+    devices.rename_own(ECHO)
+    import buttons
+    assert buttons.get(own["id"])["name"] == "Kitchen: Tracks like this"
+
+
+def test_forget_takes_the_devices_own_settings_with_it(app):
+    import buttons
+    import devices
+    hear(app)
+    devices.own_for(ECHO, "music_like")
+    devices.own_for(ECHO, "play_something")
     assert len(buttons.of_device(ECHO)) == 2
-    devices.restore_defaults(ECHO)
-    assert buttons.of_device(ECHO) == [] and all(not own for _p, _l, _b, own in devices.rows(ECHO))
-    devices.make_own(ECHO, "play_something")
     devices.forget(ECHO)
     assert buttons.of_device(ECHO) == [] and ECHO not in devices.load()
     assert buttons.standard("vibe") is not None, "only the device's own went"
 
 
-def test_copy_settings_from_links_a_phrase_to_any_playlist_as_it_is(app):
+def test_the_upgrade_keeps_what_every_phrase_ran(app):
     """
-    Copy Settings From, ticked (Ben, 3 Nov 2026): the phrase runs the chosen playlist itself, any kind, with no
-    copy made. Before this a linked playlist of another kind fell back to the standard. Linking deletes the
-    device's own for the slot; linking to the standard stores no choice.
+    A record from before Use: a phrase that ran the device's own playlist uses its Own Settings, renamed for
+    the phrase; one linked with Copy Settings From uses that playlist; one with no choice ran the standard,
+    and uses it now. A device heard but never set up ran the standards too.
     """
     import buttons
     import devices
-    echo(app)
-    consensus = next(b for b in buttons.load() if b["name"] == "Consensus")
-    devices.link(ECHO, "songs_by", consensus["id"])
-    assert devices.playlist_for(ECHO, "songs_by")["id"] == consensus["id"], "an Artist Matching playlist for Songs by"
-    assert buttons.of_device(ECHO) == [], "no copy made"
-    row = next(r for r in devices.rows(ECHO) if r[0] == "songs_by")
-    assert row[2]["id"] == consensus["id"] and row[3] is False, "shown greyed, not the device's own"
-    own = devices.make_own(ECHO, "songs_by", ("copy", consensus["id"]))
-    assert own["copied_from"] == consensus["id"], "Copy Settings From shows what it was copied from, greyed"
-    devices.link(ECHO, "songs_by", buttons.standard("top")["id"])
-    assert buttons.get(own["id"]) is None, "ticking again deletes the device's own"
-    assert devices.for_device(ECHO)["buttons"]["songs_by"] is None, "the standard is stored as no choice"
-    assert devices.playlist_for(ECHO, "songs_by")["standard"] == "top"
-    buttons.remove(consensus["id"])
-    devices.link(ECHO, "music_like", buttons.standard("tracks")["id"])
-    assert devices.playlist_for(ECHO, "music_like")["kind"] == "tracks"
+    hear(app)
+    hear(app, DOT, "Echo Dot", "Bedroom")
+    consensus = by_name(buttons, "Consensus")
+    old_own = buttons.blank("Kitchen Echo Similar Tracks", "tracks")
+    old_own["device"] = ECHO
+    items = buttons.load()
+    items.append(old_own)
+    buttons.save(items)
+    con = app.engine.db()
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (devices.META_KEY, json.dumps(
+        {ECHO: {"buttons": {"tracks_like": old_own["id"], "songs_by": consensus["id"]}}})))
+    con.execute("DELETE FROM meta WHERE key=?", (devices.USE_KEY,))
+    con.commit()
+    data = devices.load()
+    echo, dot = data[ECHO]["use"], data[DOT]["use"]
+    assert echo["tracks_like"] == devices.OWN and buttons.get(old_own["id"])["name"] == "Kitchen Echo: Tracks like this"
+    assert devices.playlist_for(ECHO, "tracks_like")["id"] == old_own["id"]
+    assert echo["songs_by"] == consensus["id"]
+    assert echo["music_like"] == buttons.standard("artists")["id"]
+    assert echo["play_something"] == buttons.standard("vibe")["id"]
+    assert dot == {phrase: buttons.standard(kind)["id"] for phrase, kind in devices.PHRASE_KINDS.items()}
+    assert data[ECHO]["buttons"]["songs_by"] is None, "only the device's own is kept as its own"
+    # once only: a choice made since stays
+    devices.set_use(DOT, "music_like", devices.OWN)
+    assert devices.load()[DOT]["use"]["music_like"] == devices.OWN
+
+
+def test_an_older_profile_put_back_is_upgraded_too(app):
+    import buttons
+    import devices
+    hear(app)
+    assert devices.use_of(ECHO, "music_like") == devices.OWN
+    con = app.engine.db()
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (devices.META_KEY, json.dumps(
+        {ECHO: {"buttons": {}}})))
+    con.commit()
+    assert devices.load()[ECHO]["use"]["music_like"] == buttons.standard("artists")["id"]
+
+
+def test_a_standard_playlists_kind_changes_and_it_becomes_an_ordinary_playlist(app):
+    """Ben, 2 Dec 2026: Kind changes on every playlist, and changing it clears the Source to choose again."""
+    import buttons
+    similar = buttons.standard("artists")
+    changed = buttons.set_config_kind(similar["id"], 0, "tracks", source="")
+    assert changed["kind"] == "tracks" and changed["standard"] == ""
+    assert not buttons.source_chosen({"kind": changed["kind"], "settings": changed["settings"]})
+    top = buttons.standard("top")
+    gone = buttons.remove_config(top["id"], 0)
+    assert gone["standard"] == "" and gone["kind"] is None, "its own source can go: a blank slate"

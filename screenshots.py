@@ -512,16 +512,16 @@ def start_demo(gui, temp):
         buttons.set_config_settings(friday["id"], len(made["configs"]),
                                     dict(made["configs"][-1]["settings"], SIMILAR_SOURCES=source,
                                          SIMILAR_ARTIST_TRACK_COUNT=count))
-    items = buttons.load()   # the Kitchen Echo's own playlist: off the Play tab, in the Devices box (1.30)
-    copied = buttons.standard("tracks")
+    items = buttons.load()   # the Kitchen Echo's Own Settings for Tracks like this: off the Play tab (2 Dec 2026)
     for b in items:
         if b["id"] == kitchen["id"]:
             b["device"] = "demo-kitchen"
-            b["copied_from"] = copied["id"] if copied else ""   # Copy Settings From shows it greyed (1.30.1)
+            b["name"] = devices.own_name("Kitchen Echo", "tracks_like")
     buttons.save(items)
     record = devices.for_device("demo-kitchen")
     record["buttons"]["tracks_like"] = kitchen["id"]
-    devices.update("demo-kitchen", buttons=record["buttons"])
+    use = dict(record["use"], tracks_like=devices.OWN, music_like=buttons.standard("artists")["id"])   # one row on a playlist
+    devices.update("demo-kitchen", buttons=record["buttons"], use=use)
     try:   # Radio's lanes, its face on Classic Rock with the split open, and the recent JRiver playlists (1.31.0)
         import embellish
         import radio
@@ -968,8 +968,9 @@ def main():
                 device_id = action.split(":")[1]
                 play.settings._device_id = device_id
                 play.settings._buttons_refresh()
-                phrase = next((ph for ph, _l, _b, own in devices.rows(device_id) if own), "music_like")
-                play.settings._device_slot_page(device_id, phrase)   # with the strip at the top (3 Nov 2026)
+                phrase = next((ph for ph, _l, use, _s in devices.rows(device_id) if use == devices.OWN
+                               and devices.for_device(device_id)["buttons"].get(ph)), "music_like")
+                play.settings._device_slot_page(device_id, phrase)   # with Use at the top (2 Dec 2026)
                 settle(root, 0.5)
             elif action == "multiroom":   # Settings > Other scrolled to Multiroom, the kit "found" (1.32.0)
                 show_multiroom(play.settings, root)

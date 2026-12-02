@@ -76,7 +76,8 @@ def test_a_configs_kind_can_change_and_starts_again_from_the_standard_of_that_ki
     assert b["kind"] == "tracks" and b["settings"]["SIMILAR_TRACK_COUNT"] == "7"
     assert b["mix"]["drift_from"] == 0, "the first config has Drift again"
     std = buttons.standard("artists")
-    assert buttons.set_config_kind(std["id"], 0, "tracks")["kind"] == "artists", "a standard playlist keeps its kind"
+    changed = buttons.set_config_kind(std["id"], 0, "tracks")
+    assert changed["kind"] == "tracks" and changed["standard"] == "", "a standard's Kind changes too (Ben, 2 Dec 2026)"
     assert buttons.set_config_kind(b["id"], 0, "nonsense")["kind"] == "tracks"
 
 

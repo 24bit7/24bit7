@@ -57,5 +57,5 @@ def test_a_blank_slates_page_adds_its_first_config_and_can_lose_it_again(app, ui
     ui.pump(0.5)
     first_block = s._button_inner.winfo_children()[1]   # after the header
     assert "Kind" in shown_labels(first_block), "the standard playlist's page is up"
-    assert "Remove This Source" not in shown_labels(first_block), "a standard playlist keeps its own source"
+    assert "Remove This Source" in shown_labels(first_block), "a standard playlist's own source can go too (2 Dec 2026)"
     assert not ui.errors, ui.errors[0]
