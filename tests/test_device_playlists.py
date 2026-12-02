@@ -37,7 +37,7 @@ def test_a_new_device_runs_its_own_settings_made_from_the_shipped_defaults(app):
     row = [b["name"] for b in buttons.shown()]
     own = devices.playlist_for(ECHO, "music_like")
     assert own["device"] == ECHO and own["kind"] == "artists" and own["name"] == "Kitchen Echo: Music like"
-    assert own["settings"] == buttons.shipped_settings("artists"), "how 24bit7 ships the kind, not the standard's"
+    assert own["settings"] == buttons.ship(dict(own))["settings"], "how 24bit7 ships the kind, not the standard's"
     assert devices.playlist_for(ECHO, "more_artists")["id"] == own["id"], "the intents that mean the phrase too"
     assert [b["name"] for b in buttons.shown()] == row, "never on the Play tab"
     assert devices.playlist_for(ECHO, "play_something")["kind"] == "vibe"
@@ -113,8 +113,8 @@ def test_reset_to_default_puts_the_own_settings_back_as_shipped(app):
     assert changed["kind"] == "tracks" and changed["subtitle"] == "Mine"
     back = devices.reset_own(ECHO, "music_like")
     assert back["id"] == own["id"] and back["name"] == "Kitchen Echo: Music like", "same playlist, same name"
-    assert back["kind"] == "artists" and back["subtitle"] == "" and back["configs"] == []
-    assert back["settings"] == buttons.shipped_settings("artists")
+    assert back["kind"] == "artists" and back["subtitle"] == "" and len(back["configs"]) == 1, "the shipped two tabs"
+    assert back["settings"] == buttons.ship(dict(back))["settings"]
     assert devices.own_for(ECHO, "music_like")["id"] == own["id"]
 
 

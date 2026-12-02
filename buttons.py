@@ -1156,11 +1156,29 @@ def ship_tracks(b):
     return b
 
 
+# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio for thirty, which
+# reaches furthest and owns most, then ListenBrainz for twelve, which knows the big names; neither needs a key.
+# Measured 1 Dec 2026 on 111 of his seed artists (research_notes/mix_measurement_2026-12-01/). (source, Limit To)
+SHIPPED_ARTIST_STACK = (("deezer_radio", "30"), ("listenbrainz", "12"))
+
+
+def ship_artists(b):
+    """An Artist Matching playlist laid out as shipped: a tab per source in SHIPPED_ARTIST_STACK, on its own settings."""
+    base = dict(b.get("settings") or template_settings("artists"))
+    tabs = [dict(base, SIMILAR_SOURCES=code, SIMILAR_MIN_AGREEMENT="1", SIMILAR_ARTIST_TRACK_LIMIT="1",
+                 SIMILAR_ARTIST_TRACK_COUNT=count)   # Playing Now's figures are shared .env settings, as Track Matching's
+            for code, count in SHIPPED_ARTIST_STACK]
+    b["settings"] = tabs[0]
+    b["configs"] = [{"kind": "artists", "settings": s} for s in tabs[1:]]
+    b["mix"] = tidy_mix(b.get("mix"), len(tabs))
+    return b
+
+
 def ship(b):
-    """A playlist (a device's Own Settings) set as 24bit7 ships its kind: Track Matching as its two tabs."""
+    """A playlist (a device's Own Settings) set as 24bit7 ships its kind: Artist and Track Matching as two tabs."""
     b["settings"], b["configs"] = shipped_settings(b["kind"]), []
     b["mix"] = mix_default()
-    return ship_tracks(b) if b["kind"] == "tracks" else b
+    return {"tracks": ship_tracks, "artists": ship_artists}.get(b["kind"], lambda x: x)(b)
 
 
 def radio_settings(base=None):
@@ -1171,6 +1189,19 @@ def radio_settings(base=None):
     base = standard("artists") if base is None else base
     settings = {k: v for k, v in ((base or {}).get("settings") or {}).items() if k in RADIO_KEYS}
     settings.update({"AI_MODERATOR_ARTISTS": "off", "DEEP_CUTS_ARTISTS": "off"})
+    return without_deezer_radio(settings)
+
+
+def without_deezer_radio(settings):
+    """
+    Settings taken from Artist Matching for something that needs artists, not songs (Radio's stations, Consensus):
+    Deezer Radio, which Artist Matching ships with as its first tab (sprint item 7b), is left out, and the
+    shipped source stands in when it was the only one.
+    """
+    sources = [c.strip() for c in (settings.get("SIMILAR_SOURCES") or "").split(",") if c.strip()]
+    if "deezer_radio" in sources:
+        sources = [c for c in sources if c != "deezer_radio"] or [engine.SHIPPED_ARTIST_SOURCES]
+        settings["SIMILAR_SOURCES"] = ",".join(sources)
     return settings
 
 
@@ -1476,6 +1507,8 @@ def ready_made_button(key, bases):
     b = blank(t(recipe["name"]), recipe["kind"])
     b["made"] = key
     b["settings"] = dict(start(recipe["kind"]), **recipe["settings"])
+    if recipe["kind"] == "artists":
+        without_deezer_radio(b["settings"])
     base = bases.get(recipe["kind"])
     b["filters"] = list(base["filters"]) if base else [MAIN_FILTER]
     b["configs"] = [{"kind": kind, "settings": dict(start(kind), **extra)} for kind, extra in recipe["configs"]]
@@ -1525,6 +1558,10 @@ def arrange_shipped(items):
         mine = by_std["tracks"]["settings"].get("SIMILAR_TRACK_SOURCES", engine.SHIPPED_TRACK_SOURCES)
         if mine.strip().lower() == engine.SHIPPED_TRACK_SOURCES:   # as shipped: a tab a source (2 Dec 2026);
             ship_tracks(by_std["tracks"])                            # someone's own sources from before stay as they are
+    if "artists" in by_std:   # the same for Artist Matching (sprint item 7b), after Radio has taken its settings
+        mine = by_std["artists"]["settings"].get("SIMILAR_SOURCES", engine.SHIPPED_ARTIST_SOURCES)
+        if mine.strip().lower() == engine.SHIPPED_ARTIST_SOURCES:
+            ship_artists(by_std["artists"])
     for kind, title in SHIPPED_TITLES.items():
         if kind in by_std:
             by_std[kind]["subtitle"] = t(title)
@@ -1565,6 +1602,8 @@ def restore_standard():
             if b["standard"] == "tracks":
                 b["name"] = t(SHIPPED_TRACKS_NAME)
                 ship_tracks(b)
+            elif b["standard"] == "artists":
+                ship_artists(b)
             back.append(b)
     bases = {k: next((b for b in items + back if b.get("standard") == k), None) for k in KIND_NAMES}
     back += [ready_made_button(r["key"], bases) for r in READY_MADE

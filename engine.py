@@ -695,7 +695,7 @@ def load_settings():
     OLLAMA_URL = ((os.getenv("OLLAMA_URL") or "").strip() or OLLAMA_DEFAULT_URL).rstrip("/")
     OLLAMA_MODEL = (os.getenv("OLLAMA_MODEL") or "").strip()
 
-    SIMILAR_SOURCES = [x.strip().lower() for x in os.getenv("SIMILAR_SOURCES", "lastfm").split(",") if x.strip()]
+    SIMILAR_SOURCES = [x.strip().lower() for x in os.getenv("SIMILAR_SOURCES", SHIPPED_ARTIST_SOURCES).split(",") if x.strip()]
     TOP_TRACK_SOURCES = [x.strip().lower() for x in os.getenv("TOP_TRACK_SOURCES", "lastfm").split(",") if x.strip()]
     LISTENBRAINZ_ALGORITHM_SETTING = os.getenv("LISTENBRAINZ_ALGORITHM", "alltime").strip().lower()
     # Discover search sites. DIGITAL_STORES replaced the single DIGITAL_STORE in
@@ -980,6 +980,10 @@ FIRST_RUN = False   # True when this launch created a fresh .env (new install)
 # tracks against Last.fm: a median of 26 owned to its 19 (research_notes/mix_measurement_2026-12-01/).
 SHIPPED_TRACK_SOURCES = "listenbrainz"   # the shipped playlist adds YouTube as a tab of its own (buttons.SHIPPED_TRACK_STACK)
 SHIPPED_TRACK_AGREE = 1
+# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio and ListenBrainz, a
+# tab each (buttons.SHIPPED_ARTIST_STACK), neither needing a key. The setting on its own, as Radio, Embellish and
+# a new playlist read it, is ListenBrainz (Ben, 1 Dec 2026: "ListenBrainz is the default").
+SHIPPED_ARTIST_SOURCES = "listenbrainz"
 
 DEFAULT_ENV = """# 24bit7 settings. Edit through the app's Settings tab (recommended) or here.
 
@@ -1010,9 +1014,10 @@ OLLAMA_MODEL=
 
 # Recommendation sources (comma-separated: lastfm, listenbrainz, deezer, tidal, ai, youtube)
 # youtube is for SIMILAR_SOURCES only and needs no key.
-# A fresh install finds similar artists with Last.fm, and similar
-# tracks with ListenBrainz and YouTube, a tab each, neither needing a key.
-SIMILAR_SOURCES=lastfm
+# A fresh install's Artist Matching playlist has a tab for Deezer Radio and one
+# for ListenBrainz, and Track Matching one for ListenBrainz and one for YouTube,
+# none needing a key.
+SIMILAR_SOURCES=listenbrainz
 TOP_TRACK_SOURCES=deezer
 LISTENBRAINZ_ALGORITHM=alltime
 # How many similar-artist sources must agree on an artist (1 = off, up to 5)

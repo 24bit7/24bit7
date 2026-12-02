@@ -122,7 +122,7 @@ def test_reset_to_default_asks_then_puts_the_shipped_settings_back(app, ui, monk
     s._device_reset(KITCHEN, "music_like")
     ui.pump(0.4)
     back = buttons.get(own["id"])
-    assert back["kind"] == "artists" and back["settings"] == buttons.shipped_settings("artists")
+    assert back["kind"] == "artists" and back["settings"] == buttons.ship(dict(back))["settings"]
     assert s._from_device == (KITCHEN, "music_like") and s._button_id == own["id"]
     assert not ui.errors, ui.errors[0]
 
