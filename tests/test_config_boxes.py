@@ -52,7 +52,7 @@ def test_each_source_is_a_tab_with_its_sources_across_and_the_playlist_has_one_f
     pick_button(ui, "Similar Artists")
     page = ui.settings._button_inner
     NAMES = ("Last.fm", "Deezer", "YouTube", "Tidal")
-    def name(w):   # "Tidal  (no key yet)" in the fake world, which has no Tidal key
+    def name(w):   # once "Tidal  (no key yet)"; greyed instead since 2 Dec 2026
         return str(w.cget("text")).split("  ")[0]
     ticks = [w for w in walk(page) if isinstance(w, ttk.Checkbutton) and name(w) in NAMES]
     strips = {}   # each tick sits in its own line frame, and the lines of one strip are packed side by side in one frame

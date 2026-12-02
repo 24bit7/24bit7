@@ -85,7 +85,7 @@ VOICE_COMMAND_LIST = [
     ("list commands / help", N_("Alexa reads the commands once")),
 ]
 CREDITS = [
-    ("Last.fm", "https://www.last.fm"),
+    ("Last.fm, powered by AudioScrobbler", "https://www.last.fm"),   # the credit its API terms ask for (2 Dec 2026)
     ("ListenBrainz", "https://listenbrainz.org"),
     ("MusicBrainz", "https://musicbrainz.org"),
     ("Deezer", "https://www.deezer.com"),
@@ -175,6 +175,10 @@ SOURCE_NEEDS = {"lastfm": N_("Needs a key from a Last.fm Pro account. Add it und
                 "tidal": N_("Needs a Client ID and Secret, free from developer.tidal.com. Add them under Settings > Keys."),
                 "ai": N_("Needs an AI key. Add it under Settings > Keys."),
                 "listenbrainz": N_("Needs your free ListenBrainz token. Add it under Settings > Keys.")}
+# Last.fm's own refusal of the key it has (sprint item 8, 2 Dec 2026), by engine.lastfm_refused()'s reason
+LASTFM_TURNED_AWAY = {"pro": N_("Last.fm turned your key away: its API answers only keys on a Pro account. "
+                                "Settings > Keys."),
+                      "key": N_("Last.fm turned your key away, as it isn't a valid key. Settings > Keys.")}
 ADD_SOURCE_NOTE = N_("Another source finds tracks its own way. Each source has a tab, they're shuffled together, "
                      "and nothing plays twice.")
 # YouTube suggests artists only, so it isn't offered as a top-track source
@@ -1452,7 +1456,7 @@ class SettingsTab(tk.Frame):
         self.env = read_env()
         self._text_size = tabs.settings_fonts(self, settings_text_size())   # the named fonts, at the listener's size
         self.vars = {}
-        self._source_boxes = []   # (tick, code, label, purpose) for the "(no key yet)" marks
+        self._source_boxes = []   # (tick, code, label, purpose) greyed while their key is missing
         self._loading = True   # suppress auto-save while building controls
         self._button_page = None   # the ProfilePage of the button open under Settings > Buttons
         self.hotkey_vars, self.hotkey_notes = {}, {}   # every shortcut box: Other's, and the open button's
@@ -1666,16 +1670,40 @@ class SettingsTab(tk.Frame):
         if refresh() is not False:
             watch.append(refresh)
 
+    def _source_need(self, code, purpose="similar"):
+        """
+        Why a source can't be asked, or None: its key missing (a key just typed on the Keys tab counted), or
+        Last.fm having turned away the key it still has (sprint item 8, 2 Dec 2026).
+        """
+        if self._source_missing(code, purpose):
+            return t(SOURCE_NEEDS[code])
+        why = engine.lastfm_refused() if code == "lastfm" else None
+        if why:
+            var = self.vars.get("LASTFM_API_KEY")
+            if var is None or var.get().strip() == (engine.LASTFM_KEY or ""):   # a new key gets its chance
+                return t(LASTFM_TURNED_AWAY.get(why, LASTFM_TURNED_AWAY["key"]))
+        return None
+
     def _refresh_key_marks(self):
-        """Adds '(no key yet)' after a source whose key field is empty, and clears it once filled."""
+        """
+        Greys a source tick that can't be asked, with a note saying what it needs that shows whatever the notes
+        setting (Ben, 1 Dec 2026: in place of the "(no key yet)" after its name). A greyed tick keeps its value:
+        a source already ticked stays ticked and builds skip it, saying why.
+        """
         self._hits_watchers = [w for w in getattr(self, "_hits_watchers", []) if w() is not False]
         self._source_boxes = [b for b in self._source_boxes if b[0].winfo_exists()]   # button pages rebuild theirs
-        for box, code, label, purpose in self._source_boxes:
-            missing = self._source_missing(code, purpose)
+        for box, code, _label, purpose in self._source_boxes:
+            need = self._source_need(code, purpose)
             try:
-                box.config(text=label + ("  " + t("(no key yet)") if missing else ""))
+                box.state(["disabled"] if need else ["!disabled"])
             except tk.TclError:
-                pass
+                continue
+            note = getattr(box, "_tooltip", None)
+            if note is None and need:
+                note = Tooltip(box, need, when=lambda box=box: bool(getattr(box, "_need", None)))
+            if note is not None:
+                note.text = need or ""
+            box._need = need
 
     def _save(self, *_):
         """Auto-save. Skips writing an empty store list (keeps the last good file)."""
@@ -2702,8 +2730,9 @@ class SettingsTab(tk.Frame):
         """
         display, items = dict(names), []
         for code in [c for c in SOURCE_ORDER if c in display]:
-            if self._source_missing(code, purpose):
-                items.append((code, display[code], t(SOURCE_NEEDS[code]), "off"))
+            need = self._source_need(code, purpose)
+            if need:
+                items.append((code, display[code], need, "off"))
             else:
                 items.append((code, display[code], t(SOURCE_SHAPES[kind][code]), "ai" if code == "ai" else ""))
         return items + [(SEVERAL, t("Several Sources"), t(SOURCE_SHAPES[kind][SEVERAL]), "rule")]

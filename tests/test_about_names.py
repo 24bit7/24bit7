@@ -21,3 +21,9 @@ def test_credits_name_every_source_and_ai_provider(app):
             assert name in credits, f"{name} is missing from Credits"
     for key, name in app.engine.AI_PROVIDERS:
         assert name.split(" (")[0] in credits, f"{name} is missing from Credits"
+
+
+def test_last_fm_is_credited_as_its_api_terms_ask(app):
+    """Last.fm's API terms ask for "Powered by AudioScrobbler" with a link to Last.fm (2 Dec 2026)."""
+    import settings_gui
+    assert ("Last.fm, powered by AudioScrobbler", "https://www.last.fm") in settings_gui.CREDITS

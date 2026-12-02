@@ -1,7 +1,6 @@
 {
   " (heard '{heard}')": " (gehört: '{heard}')",
   " (shuffled)": " (gemischt)",
-  "(no key yet)": "(noch kein Schlüssel)",
   "(no suggestions right now)": "(gerade keine Vorschläge)",
   "(off)": "(aus)",
   "(you own little here)": "(davon besitzt du wenig)",
@@ -2327,5 +2326,7 @@
   "Note: Last.fm now answers only keys on a Pro account, so the settings that asked it use sources that need no key.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen die Einstellungen, die es gefragt haben, Quellen ohne Schlüssel.",
   "Asking MusicBrainz for the genres of {count} artist.": "Frage MusicBrainz nach den Genres von {count} Künstler.",
   "Asking MusicBrainz for the genres of {count} artists, about a second each the first time.": "Frage MusicBrainz nach den Genres von {count} Künstlern, beim ersten Mal etwa eine Sekunde pro Künstler.",
-  "Note: MusicBrainz didn't answer for {count} artists; their own Genre tags stood in.": "Hinweis: MusicBrainz hat für {count} Künstler nicht geantwortet; ihre eigenen Genre-Tags sind eingesprungen."
+  "Note: MusicBrainz didn't answer for {count} artists; their own Genre tags stood in.": "Hinweis: MusicBrainz hat für {count} Künstler nicht geantwortet; ihre eigenen Genre-Tags sind eingesprungen.",
+  "Last.fm turned your key away: its API answers only keys on a Pro account. Settings > Keys.": "Last.fm hat deinen Schlüssel abgewiesen: Seine API antwortet nur noch Schlüsseln eines Pro-Kontos. Einstellungen > Schlüssel.",
+  "Last.fm turned your key away, as it isn't a valid key. Settings > Keys.": "Last.fm hat deinen Schlüssel abgewiesen, da er nicht gültig ist. Einstellungen > Schlüssel."
 }

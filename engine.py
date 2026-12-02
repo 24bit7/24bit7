@@ -1408,6 +1408,9 @@ import threading as _cache_threading
 _cache_lock = _cache_threading.RLock()   # sources asked at once (source test, top-track prefetch) share one database
 
 
+LASTFM_CACHE_DAYS = 30   # Last.fm's answers are reused for a month at most, even on 1 Year or Permanent (2 Dec 2026)
+
+
 def cache_get(source, kind, key):
     """Returns the cached list for (source, kind, key) if younger than CACHE_DAYS (always, on Permanent), else None."""
     with _cache_lock:
@@ -1415,7 +1418,10 @@ def cache_get(source, kind, key):
                            (source, kind, key)).fetchone()
     if not row:
         return None
-    if CACHE_DAYS is not None and time.time() - row[1] > CACHE_DAYS * 86400:
+    days = CACHE_DAYS
+    if source == "Last.fm":   # its API terms: kept no longer than needed, so a month at most, whatever the setting
+        days = min(days or LASTFM_CACHE_DAYS, LASTFM_CACHE_DAYS)
+    if days is not None and time.time() - row[1] > days * 86400:
         return None
     return json.loads(row[0])
 

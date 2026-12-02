@@ -590,23 +590,36 @@ def test_cache_keep_settings_and_carry_over(app):
 def test_permanent_cache_keeps_old_answers_and_clear_by_age(app):
     import time
     e = app.engine
-    e.cache_put("Last.fm", "similar", "old", ["A"])
-    e.cache_put("Last.fm", "similar", "older", ["B"])
-    e.cache_put("Last.fm", "similar", "new", ["C"])
+    e.cache_put("Deezer", "similar", "old", ["A"])
+    e.cache_put("Deezer", "similar", "older", ["B"])
+    e.cache_put("Deezer", "similar", "new", ["C"])
     con = e.db()
     con.execute("UPDATE cache SET fetched_at=? WHERE key='old'", (time.time() - 60 * 86400,))
     con.execute("UPDATE cache SET fetched_at=? WHERE key='older'", (time.time() - 400 * 86400,))
     con.commit()
-    assert e.cache_get("Last.fm", "similar", "old") is None, "past a month on 1 Month"
+    assert e.cache_get("Deezer", "similar", "old") is None, "past a month on 1 Month"
     app.set_env(CACHE_KEEP="permanent")
-    assert e.cache_get("Last.fm", "similar", "older") == ["B"], "kept on Permanent"
+    assert e.cache_get("Deezer", "similar", "older") == ["B"], "kept on Permanent"
     counts = e.cache_counts()
     assert counts["month"] >= 2 and counts["year"] >= 1 and counts["all"] >= 3
-    assert e.cache_clear("year") >= 1 and e.cache_get("Last.fm", "similar", "older") is None
-    assert e.cache_get("Last.fm", "similar", "old") == ["A"]
+    assert e.cache_clear("year") >= 1 and e.cache_get("Deezer", "similar", "older") is None
+    assert e.cache_get("Deezer", "similar", "old") == ["A"]
     e.cache_clear("all")
     assert e.cache_counts()["all"] == 0
 
+
+def test_last_fm_is_kept_a_month_at_most(app):
+    """Last.fm's API terms (2 Dec 2026): its answers are reused for a month at most, even on 1 Year or Permanent."""
+    import time
+    e = app.engine
+    e.cache_put("Last.fm", "similar", "old", ["A"])
+    e.cache_put("Deezer", "similar", "old", ["B"])
+    e.db().execute("UPDATE cache SET fetched_at=? WHERE key='old'", (time.time() - 60 * 86400,))
+    e.db().commit()
+    for keep in ("year", "permanent"):
+        app.set_env(CACHE_KEEP=keep)
+        assert e.cache_get("Last.fm", "similar", "old") is None, keep
+        assert e.cache_get("Deezer", "similar", "old") == ["B"], keep
 
 # --- Moderator: number and name must agree (issue #2) -----------------------------------
 
