@@ -18,6 +18,7 @@ if "--follow" in sys.argv[1:]:
     from multiroom import service
     sys.exit(service.main(sys.argv[1:]))
 
+import collections
 import os
 import queue
 import re
@@ -63,6 +64,21 @@ from multiroom import link as multiroom_link
 MULTIROOM_LABEL = engine.MULTIROOM_NAME   # the Output entry; a feature name, so not translated
 
 
+def wrap_pieces(text, cols):
+    """Cuts text where a console cols characters wide wraps it, at spaces, so the pieces put back together are the
+    text exactly (the waterfall draws an AI answer a line at a time)."""
+    pieces = []
+    for para in text.splitlines(keepends=True):
+        while len(para.rstrip("\n")) > cols:
+            cut = para.rfind(" ", 0, cols + 1)
+            cut = cols if cut <= 0 else cut + 1
+            pieces.append(para[:cut])
+            para = para[cut:]
+        if para:
+            pieces.append(para)
+    return pieces
+
+
 def advanced_only(line):
     """
     A console line the Simple console leaves out and Advanced shows: the engine's [debug] lines, and the Multiroom
@@ -77,6 +93,8 @@ REFRESH_MS = 10000   # Now Playing panel; paused while minimised or in the tray
 CONSOLE_CLEAR_AFTER = 90   # seconds a console line that isn't part of a build stays, while the window shows
 STOP_SETTLE_READS, STOP_SETTLE_EVERY = 10, 0.5   # after Stop, ask until the zone reads stopped: up to five seconds
 POLL_MS = 100
+FALL_MS = 30         # the console's waterfall: a line drawn this often (Ben, 2 Dec 2026); 0 draws at once
+CATCH_UP_MS = 1000   # ... taking more a tick so the screen is never further behind than this
 DONATE_URL = "https://paypal.me/24bit7"
 SAME_ZONE_LABEL = N_("Same zone")   # shown and compared as t(SAME_ZONE_LABEL)
 AI_MAGENTA = "#ff33ff"   # AI lines and Query in the console, which is always black
@@ -1120,6 +1138,8 @@ class PlayTab(tk.Frame):
         if line in self._held:
             self._held.remove(line)
             return
+        if self._unfall(line):
+            return   # not drawn yet
         try:
             if self.log.get("search_tip", "end-1c") == line + "\n":
                 self.log.config(state="normal")
@@ -3751,6 +3771,8 @@ class PlayTab(tk.Frame):
         for kept in (self._live, self._held):
             if line in kept:
                 del kept[len(kept) - 1 - kept[::-1].index(line)]
+        if self._unfall(line):
+            return   # not drawn yet
         self.log.config(state="normal")
         ranges = self.log.tag_ranges("notice")
         for start, end in reversed(list(zip(ranges[0::2], ranges[1::2]))):
@@ -3766,6 +3788,7 @@ class PlayTab(tk.Frame):
             for kept in (self._live, self._held):
                 if line in kept:
                     del kept[len(kept) - 1 - kept[::-1].index(line)]   # the latest copy: that's the notice
+        self._unfall(notice=True)
         self.log.config(state="normal")
         ranges = self.log.tag_ranges("notice")
         for start, end in reversed(list(zip(ranges[0::2], ranges[1::2]))):
@@ -3790,7 +3813,66 @@ class PlayTab(tk.Frame):
         self._insert_line(line, notice=notice)
         return line
 
+    # --- the waterfall (Ben, 2 Dec 2026: "drop everything in line by line ... I just think it looks nicer") ---
+    # Lines arrive in bursts (a source answers, the AI replies), so what's drawn is paced: a line every FALL_MS,
+    # taking more a tick once a backlog builds, so the screen is never more than about CATCH_UP_MS behind. Only the
+    # screen waits: the build's own list (_live), Copy, Export to Log and the Log have every line at once.
+
+    def _fall(self, draw, line=None, notice=False, tag=None):
+        """Queues something to draw: drawn at once when nothing is waiting, else after what is."""
+        falling = self.__dict__.setdefault("_falling", collections.deque())
+        if FALL_MS <= 0 or getattr(self, "_drawing", False) or (not falling and getattr(self, "_fall_id", None) is None):
+            draw()
+            if FALL_MS > 0 and not getattr(self, "_drawing", False):
+                self._fall_id = self.after(FALL_MS, self._fall_tick)   # what comes next waits its turn
+            return
+        falling.append({"draw": draw, "line": line, "notice": notice, "tag": tag, "at": time.monotonic()})
+        if getattr(self, "_fall_id", None) is None:
+            self._fall_id = self.after(FALL_MS, self._fall_tick)
+
+    def _fall_tick(self):
+        self._fall_id = None
+        falling = self.__dict__.setdefault("_falling", collections.deque())
+        if not falling:
+            return
+        # an even pace that has the oldest waiting line drawn by its second: a line a tick for a short burst
+        ticks_left = max(1, int((falling[0]["at"] + CATCH_UP_MS / 1000 - time.monotonic()) * 1000 // FALL_MS))
+        n = max(1, -(-len(falling) // ticks_left))
+        self._drawing = True
+        try:
+            for _ in range(min(n, len(falling))):
+                falling.popleft()["draw"]()
+        finally:
+            self._drawing = False
+        self._fall_id = self.after(FALL_MS, self._fall_tick)
+
+    def _waiting_to_fall(self):
+        """True when a direct insert would jump ahead of lines still waiting to be drawn."""
+        return bool(getattr(self, "_falling", None)) and not getattr(self, "_drawing", False)
+
+    def _unfall(self, line=None, notice=None, tag=None, everything=False):
+        """Takes lines that haven't been drawn yet out of the waterfall (the screen is cleared, or a line taken off
+        before it showed). Returns whether anything was taken."""
+        falling = getattr(self, "_falling", None)
+        if not falling:
+            return False
+        if everything:
+            falling.clear()
+            return True
+        for i in range(len(falling) - 1, -1, -1):   # the latest copy, as the kept lists do
+            item = falling[i]
+            if (line is not None and item["line"] == line) or (notice and item["notice"]) or \
+                    (tag is not None and item["tag"] == tag):
+                del falling[i]
+                if line is not None:
+                    return True
+        return line is None
+
     def _insert_line(self, line, notice=False):
+        """Puts a line on screen, in its turn in the waterfall."""
+        self._fall(lambda: self._draw_line(line, notice), line=line, notice=notice)
+
+    def _draw_line(self, line, notice=False):
         """Puts a line on screen, coloured by its kind, if the tab it belongs to is the one showing."""
         if not self._live_visible():
             return   # another tab is showing: the line is kept for when this build's tab is chosen
@@ -3829,6 +3911,9 @@ class PlayTab(tk.Frame):
         if not links:
             return
         self._live.append("  " + "  ·  ".join(text for text, _, _ in links))
+        self._fall(lambda: self._draw_tidal_links(links))   # after the build's lines, in its turn
+
+    def _draw_tidal_links(self, links):
         if not self._live_visible():
             return
         self.log.config(state="normal")
@@ -3855,7 +3940,10 @@ class PlayTab(tk.Frame):
         self._whats_new = info
         self._whats_new_lines = engine.whats_new_lines(info) + ["  " + t("Download: {link}", link=info["link"])]
         self._live.extend(self._whats_new_lines)
-        if not self._live_visible():
+        self._fall(lambda: self._draw_whats_new(info), tag="whats_new")
+
+    def _draw_whats_new(self, info):
+        if not self._live_visible() or not getattr(self, "_whats_new_lines", None):
             return
         self.log.config(state="normal")
         self.log.mark_set("whats_new_start", "end-1c")
@@ -3890,6 +3978,7 @@ class PlayTab(tk.Frame):
                 if line in kept:
                     kept.remove(line)
         self._whats_new_lines = []
+        self._unfall(tag="whats_new")
         try:
             self.log.config(state="normal")
             self.log.delete("whats_new_start", "whats_new_end")
@@ -3978,6 +4067,7 @@ class PlayTab(tk.Frame):
         for kept_lines in ((self._live, self._held, getattr(self, "_notices", [])) if kept else ()):
             if line in kept_lines:
                 del kept_lines[len(kept_lines) - 1 - kept_lines[::-1].index(line)]
+        self._unfall(line)
         self.log.config(state="normal")
         ranges = self.log.tag_ranges(tag)
         for start, end in reversed(list(zip(ranges[0::2], ranges[1::2]))):
@@ -4048,6 +4138,7 @@ class PlayTab(tk.Frame):
         self.badge.done(count, job[1], why)
 
     def _clear_log(self):
+        self._unfall(everything=True)
         self.log.config(state="normal")
         self.log.delete("1.0", "end")
         self.log.config(state="disabled")
@@ -4365,6 +4456,7 @@ class PlayTab(tk.Frame):
 
     def _show_text(self, text):
         self._greeting_active = False
+        self._unfall(everything=True)   # the whole text is drawn here
         self.log.config(state="normal")
         self.log.delete("1.0", "end")
         for line in text.split("\n") if text else []:
@@ -4542,13 +4634,23 @@ class PlayTab(tk.Frame):
         self.query_panel.pack_forget()
 
     def _append_query(self, text, bold=False):
-        """Questions and answers go into the console in magenta, so they stand out from the log."""
+        """Questions and answers go into the console in magenta, so they stand out from the log; an answer falls
+        a line at a time, cut where the console wraps it (the waterfall, 2 Dec 2026)."""
         self.log.tag_configure("query", foreground=AI_MAGENTA)
         self.log.tag_configure("query_q", foreground=AI_MAGENTA, font=("Consolas", 9, "bold"))
-        self.log.config(state="normal")
-        self.log.insert("end", text, "query_q" if bold else "query")
-        self.log.see("end")
-        self.log.config(state="disabled")
+        tag = "query_q" if bold else "query"
+
+        def draw(piece):
+            self.log.config(state="normal")
+            self.log.insert("end", piece, tag)
+            self.log.see("end")
+            self.log.config(state="disabled")
+        try:
+            cols = max(20, (self.log.winfo_width() - 8) // max(1, tkfont.Font(font=self.log.cget("font")).measure("0")))
+        except tk.TclError:
+            cols = 100
+        for piece in wrap_pieces(text, cols):
+            self._fall(lambda piece=piece: draw(piece))
 
     def _send_query(self):
         question = self.query_var.get().strip()
@@ -4757,6 +4859,9 @@ class PlayTab(tk.Frame):
         lead = t('No "{typed}" in your library.', typed=typed)
         ask = t("Did you mean {artist}?", artist=artist)
         self._live.append(lead + " " + ask)
+        self._fall(lambda: self._draw_suggestion(lead, ask, artist, again))
+
+    def _draw_suggestion(self, lead, ask, artist, again):
         if not self._live_visible():
             return
         self.log.config(state="normal")

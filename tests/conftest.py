@@ -173,6 +173,7 @@ def load_gui(folder):
     mod = importlib.util.module_from_spec(spec)
     sys.modules["gui"] = mod
     loader.exec_module(mod)
+    mod.FALL_MS = 0   # the console draws at once in tests; tests/test_waterfall.py turns the waterfall on
     return mod
 
 
