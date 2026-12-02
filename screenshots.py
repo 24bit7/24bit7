@@ -65,7 +65,7 @@ SHOTS = [
      "button:Similar Artists:Playlist"),
     ("settings_buttons_ai_playlist", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"],
      "button:AI Playlist:Playlist"),
-    ("settings_filters", ["Settings", "Filters"], ["settings_gui.py", "filters.py"], None),   # a tab again (20 Nov 2026)
+    ("settings_filters", ["Settings", "Global Filters"], ["settings_gui.py", "filters.py"], None),   # a tab again (20 Nov 2026), Global Filters since 2 Dec 2026
     ("settings_devices", ["Settings", "Devices"], ["settings_gui.py", "devices.py"], "device:demo-kitchen"),
     ("settings_discover_sites", ["Settings", "Discover"], ["settings_gui.py"], None),
     ("settings_keys", ["Settings", "Keys"], ["settings_gui.py"], None),
@@ -84,7 +84,8 @@ DEMO_ZONES = [("10001", "Speakers"), ("10002", "Kitchen")]
 DEMO_PLAYING = {"Artist": "The Beatles", "Album": "Abbey Road", "Name": "Here Comes The Sun",
                 "PlayingNowPosition": "4", "PlayingNowTracks": "17", "FileKey": "1001", "ZoneID": "10001",
                 "State": "2", "NextFileKey": "1002"}   # playing, with a track to follow: Stop in amber, Skip Track lit
-DEMO_KEYS = {"LASTFM_API_KEY": "demo" * 8, "LISTENBRAINZ_TOKEN": "demo" * 9, "DISCOGS_TOKEN": "demo" * 10,
+# No Last.fm key, as people have it since 1.46.0
+DEMO_KEYS = {"LASTFM_API_KEY": "", "LISTENBRAINZ_TOKEN": "demo" * 9, "DISCOGS_TOKEN": "demo" * 10,
              "TIDAL_CLIENT_ID": "demo" * 4, "TIDAL_CLIENT_SECRET": "demo" * 11, "TIDAL_REFRESH_TOKEN": "demo" * 6,
              "ANTHROPIC_API_KEY": "demo" * 12, "JRIVER_USER": "demo", "JRIVER_PASS": "demo" * 3,
              "VOICE_KEY": "demo" * 8}
@@ -110,8 +111,8 @@ DEMO_REVIEW = [
     ("The Move", "Flowers In The Rain", "Move", 146, "134"),
     ("Big Star", "Thirteen", "#1 Record", 154, "88"),
 ]
-DEMO_FOUND_BY = ["Last.fm, Deezer", "Last.fm", "Last.fm, ListenBrainz", "Deezer", "Last.fm, Deezer", "Last.fm",
-                 "ListenBrainz", "Last.fm, Deezer"]   # Review's Found By, one per DEMO_REVIEW row
+DEMO_FOUND_BY = ["Deezer", "Deezer Radio", "ListenBrainz", "Deezer", "Deezer", "Deezer Radio",
+                 "ListenBrainz", "Deezer"]   # Review's Found By, one per DEMO_REVIEW row
 DEMO_IDEAS = ["Late-night jazz, slow and smoky", "Sunday morning, acoustic", "Driving at night"]
 DEMO_TONE = "Warm late-60s British pop, mid-tempo, melodic and upbeat"
 DEMO_PLAYLISTS = [
@@ -153,42 +154,42 @@ DEMO_RECENT = [{"id": "album:The Beatles|Abbey Road", "name": "Abbey Road", "kin
                {"id": "201", "name": "Sunday Morning", "how": "played", "when": "2026-11-05 10:12"}]
 # Discover: one Similar Artists session from Here Comes The Sun. (artist, track, sources, found)
 DEMO_DISCOVERIES = [
-    ("The Kinks", "Waterloo Sunset", "Last.fm, Deezer", True),
-    ("The Hollies", "Bus Stop", "Last.fm, ListenBrainz", True),
-    ("The Byrds", "Turn! Turn! Turn!", "Last.fm, Deezer, YouTube", True),
-    ("Badfinger", "Baby Blue", "Last.fm, ListenBrainz", True),
-    ("The Kinks", "Days", "Last.fm, Deezer", True),
-    ("The Zombies", "Time Of The Season", "Last.fm, Deezer", False),
+    ("The Kinks", "Waterloo Sunset", "Deezer", True),
+    ("The Hollies", "Bus Stop", "ListenBrainz", True),
+    ("The Byrds", "Turn! Turn! Turn!", "Deezer, YouTube", True),
+    ("Badfinger", "Baby Blue", "ListenBrainz", True),
+    ("The Kinks", "Days", "Deezer", True),
+    ("The Zombies", "Time Of The Season", "Deezer", False),
     ("Harry Nilsson", "Everybody's Talkin'", "ListenBrainz, YouTube", False),
-    ("The Move", "Flowers In The Rain", "Last.fm", False),
-    ("The Hollies", "Carrie Anne", "Last.fm, ListenBrainz", False),
-    ("Badfinger", "Day After Day", "Last.fm, Deezer", False),
+    ("The Move", "Flowers In The Rain", "Deezer Radio", False),
+    ("The Hollies", "Carrie Anne", "ListenBrainz", False),
+    ("Badfinger", "Day After Day", "Deezer", False),
     ("Big Star", "Thirteen", "ListenBrainz", False),
-    ("The Left Banke", "Walk Away Renee", "Last.fm, ListenBrainz", False),
-    ("The Searchers", "Needles And Pins", "Last.fm, Deezer", False),
+    ("The Left Banke", "Walk Away Renee", "ListenBrainz", False),
+    ("The Searchers", "Needles And Pins", "Deezer", False),
     ("Gerry & The Pacemakers", "Ferry Cross The Mersey", "Deezer", False),
-    ("Electric Light Orchestra", "Mr. Blue Sky", "Last.fm, YouTube", False),
-    ("The Turtles", "Happy Together", "Last.fm, Deezer, YouTube", False),
+    ("Electric Light Orchestra", "Mr. Blue Sky", "YouTube", False),
+    ("The Turtles", "Happy Together", "Deezer, YouTube", False),
 ]
-# Discover > Missing Artists (1.34.0): three more builds from artists you own, the artists you own, and Last.fm's tags
+# Discover > Missing Artists (1.34.0): three more builds from artists you own, the artists you own, and the genre tags
 # as Radio keeps them, so Missing Artists has rows, Your Artists counts above one, and Sound has chips
 DEMO_OWNED = ["The Beatles", "The Kinks", "The Hollies", "The Byrds", "Badfinger", "Simon & Garfunkel", "Nick Drake",
               "The Rolling Stones", "Jimi Hendrix", "Cream"]
 DEMO_MORE_SESSIONS = [
     ("2026-09-14 20:05", "The Kinks", "Speakers", "Main Window", [
-        ("The Zombies", "This Will Be Our Year", "Last.fm, Deezer", False), ("The Move", "Blackberry Way", "Last.fm", False),
-        ("Small Faces", "Itchycoo Park", "Last.fm, ListenBrainz", False),
-        ("The Left Banke", "Pretty Ballerina", "Last.fm", False), ("The Hollies", "Bus Stop", "Last.fm", True)]),
+        ("The Zombies", "This Will Be Our Year", "Deezer", False), ("The Move", "Blackberry Way", "Deezer Radio", False),
+        ("Small Faces", "Itchycoo Park", "ListenBrainz", False),
+        ("The Left Banke", "Pretty Ballerina", "Deezer Radio", False), ("The Hollies", "Bus Stop", "Deezer Radio", True)]),
     ("2026-09-21 18:40", "Simon & Garfunkel", "Kitchen", "Kitchen Echo", [
-        ("Harry Nilsson", "Without You", "Last.fm, YouTube", False),
-        ("Fairport Convention", "Who Knows Where the Time Goes?", "Last.fm", False),
-        ("The Zombies", "She's Not There", "Deezer", False), ("Nick Drake", "Pink Moon", "Last.fm", True),
-        ("Donovan", "Sunshine Superman", "Last.fm, Deezer", False)]),
+        ("Harry Nilsson", "Without You", "YouTube", False),
+        ("Fairport Convention", "Who Knows Where the Time Goes?", "Deezer Radio", False),
+        ("The Zombies", "She's Not There", "Deezer", False), ("Nick Drake", "Pink Moon", "Deezer Radio", True),
+        ("Donovan", "Sunshine Superman", "Deezer", False)]),
     ("2026-09-28 21:15", "The Byrds", "Speakers", "Main Window", [
-        ("Big Star", "September Gurls", "ListenBrainz", False), ("The Turtles", "Eleanor", "Last.fm", False),
-        ("The Left Banke", "Walk Away Renee", "Last.fm, ListenBrainz", False),
-        ("Buffalo Springfield", "For What It's Worth", "Last.fm, Deezer", False),
-        ("The Zombies", "Care of Cell 44", "Last.fm", False)]),
+        ("Big Star", "September Gurls", "ListenBrainz", False), ("The Turtles", "Eleanor", "Deezer Radio", False),
+        ("The Left Banke", "Walk Away Renee", "ListenBrainz", False),
+        ("Buffalo Springfield", "For What It's Worth", "Deezer", False),
+        ("The Zombies", "Care of Cell 44", "Deezer Radio", False)]),
 ]
 DEMO_TAGS = {
     "the beatles": [["classic rock", 100], ["rock", 80], ["psychedelic", 50]],
@@ -218,17 +219,16 @@ DEMO_CENTROIDS = {"1": {"classic rock": 0.7, "rock": 0.6, "psychedelic": 0.3},
 DEMO_SESSION_TIME = "2026-10-04 10:30"
 DEMO_CONSOLE = [
     "21:14  Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per artist)",
-    "  Last.fm: 50 similar tracks",
     "  ListenBrainz: 40 similar tracks (from cache)",
     "  YouTube: 25 similar tracks",
-    "    In library: The Kinks - Waterloo Sunset  (Last.fm, ListenBrainz)",
-    "    In library: The Hollies - Bus Stop  (Last.fm, YouTube)",
+    "    In library: The Kinks - Waterloo Sunset  (ListenBrainz)",
+    "    In library: The Hollies - Bus Stop  (YouTube)",
     "    Not in library: The Zombies - Time Of The Season",
-    "    In library: George Harrison - What Is Life  (Last.fm, ListenBrainz, YouTube)",
+    "    In library: George Harrison - What Is Life  (ListenBrainz, YouTube)",
     "    In library: The Byrds - Mr. Tambourine Man  (ListenBrainz)",
     "    Not in library: Harry Nilsson - Everybody's Talkin'",
     "    ...",
-    "  Suggested 96, checked 96, in library 34.",
+    "  Suggested 65, checked 65, in library 34.",
     "  Moderator (Balanced): checking 34 tracks against the seed...",
     "    Removed The Who - Won't Get Fooled Again: louder and harder than the seed.",
     "  Moderator: 1 removed.",
@@ -236,21 +236,20 @@ DEMO_CONSOLE = [
     "Badfinger - Take It All, The Zombies - Beechwood Park.",
     "  Sending 33 tracks...",
     "  Queued in Speakers after the current track.",
-    "Done: 33 tracks queued in Speakers, 62 not in library, 14 s.",
+    "Done: 33 tracks queued in Speakers, 31 not in library, 14 s.",
 ]
 
 # The console's Log: kept builds, with fixed times so the shots repeat. (at, tab, from, zone, zone ID, kind,
 # sources, queued, misses, moderator, problems, notes, chain ID, chain position, text); chain IDs are row numbers.
 KITCHEN_TEXT = """21:20  Voice, Kitchen Echo: tracks like Here Comes The Sun by The Beatles, to Kitchen
 Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per artist)
-  Last.fm: 50 similar tracks
-  Problem: Deezer didn't answer for similar tracks (timed out).
+  Problem: YouTube didn't answer for similar tracks (timed out).
   ListenBrainz: 40 similar tracks (from cache)
   YouTube: 25 similar tracks
-    In library: The Kinks - Waterloo Sunset  (Last.fm, ListenBrainz)
+    In library: The Kinks - Waterloo Sunset  (ListenBrainz)
     Not in library: The Zombies - Time Of The Season
     ...
-  Suggested 96, checked 96, in library 34.
+  Suggested 65, checked 65, in library 34.
   Moderator (Balanced): checking 34 tracks against the seed...
     Removed The Who - Won't Get Fooled Again: louder and harder than the seed.
     Removed Queen - We Will Rock You: stadium energy, breaks the mood.
@@ -258,28 +257,27 @@ Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per arti
   Note: Drift is off, so the playlist stops at 30 tracks. Settings > Playlist > Drift
   Sending 30 tracks...
   Queued in Kitchen after the current track.
-Done: 30 tracks queued in Kitchen, 62 not in library, 14 s."""
+Done: 30 tracks queued in Kitchen, 31 not in library, 14 s."""
 # The demo console's lines in German (--lang de), as 24bit7 writes them; a line not here stays as it is
 DEMO_GERMAN = {
     "Kitchen Tracks": "Küchen-Titel", "Stereo only": "Nur Stereo",   # the demo button and filter
     "Friday Rock": "Freitags-Rock",   # the demo stack of three sources
     "Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per artist)":
         "Titel-Abgleich: The Beatles - Here Comes The Sun  (Ziel 30, höchstens 2 pro Künstler)",
-    "Last.fm: 50 similar tracks": "Last.fm: 50 ähnliche Titel",
     "ListenBrainz: 40 similar tracks (from cache)": "ListenBrainz: 40 ähnliche Titel (aus dem Cache)",
     "YouTube: 25 similar tracks": "YouTube: 25 ähnliche Titel",
-    "Problem: Deezer didn't answer for similar tracks (timed out).":
-        "Problem: Deezer hat bei ähnlichen Titeln nicht geantwortet (Zeitüberschreitung).",
-    "In library: The Kinks - Waterloo Sunset  (Last.fm, ListenBrainz)":
-        "In Bibliothek: The Kinks - Waterloo Sunset  (Last.fm, ListenBrainz)",
-    "In library: The Hollies - Bus Stop  (Last.fm, YouTube)": "In Bibliothek: The Hollies - Bus Stop  (Last.fm, YouTube)",
+    "Problem: YouTube didn't answer for similar tracks (timed out).":
+        "Problem: YouTube hat bei ähnlichen Titeln nicht geantwortet (Zeitüberschreitung).",
+    "In library: The Kinks - Waterloo Sunset  (ListenBrainz)":
+        "In Bibliothek: The Kinks - Waterloo Sunset  (ListenBrainz)",
+    "In library: The Hollies - Bus Stop  (YouTube)": "In Bibliothek: The Hollies - Bus Stop  (YouTube)",
     "Not in library: The Zombies - Time Of The Season": "Nicht in Bibliothek: The Zombies - Time Of The Season",
-    "In library: George Harrison - What Is Life  (Last.fm, ListenBrainz, YouTube)":
-        "In Bibliothek: George Harrison - What Is Life  (Last.fm, ListenBrainz, YouTube)",
+    "In library: George Harrison - What Is Life  (ListenBrainz, YouTube)":
+        "In Bibliothek: George Harrison - What Is Life  (ListenBrainz, YouTube)",
     "In library: The Byrds - Mr. Tambourine Man  (ListenBrainz)":
         "In Bibliothek: The Byrds - Mr. Tambourine Man  (ListenBrainz)",
     "Not in library: Harry Nilsson - Everybody's Talkin'": "Nicht in Bibliothek: Harry Nilsson - Everybody's Talkin'",
-    "Suggested 96, checked 96, in library 34.": "Vorgeschlagen 96, geprüft 96, in der Bibliothek 34.",
+    "Suggested 65, checked 65, in library 34.": "Vorgeschlagen 65, geprüft 65, in der Bibliothek 34.",
     "Moderator (Balanced): checking 34 tracks against the seed...":
         "Moderator (Ausgewogen): prüfe 34 Titel gegen den Seed...",
     "Removed The Who - Won't Get Fooled Again: louder and harder than the seed.":
@@ -298,10 +296,10 @@ DEMO_GERMAN = {
     "Sending 30 tracks...": "Sende 30 Titel...",
     "Queued in Speakers after the current track.": "In Speakers nach dem aktuellen Titel eingereiht.",
     "Queued in Kitchen after the current track.": "In Kitchen nach dem aktuellen Titel eingereiht.",
-    "Done: 33 tracks queued in Speakers, 62 not in library, 14 s.":
-        "Fertig: 33 Titel in Speakers eingereiht, 62 nicht in der Bibliothek, 14 s.",
-    "Done: 30 tracks queued in Kitchen, 62 not in library, 14 s.":
-        "Fertig: 30 Titel in Kitchen eingereiht, 62 nicht in der Bibliothek, 14 s.",
+    "Done: 33 tracks queued in Speakers, 31 not in library, 14 s.":
+        "Fertig: 33 Titel in Speakers eingereiht, 31 nicht in der Bibliothek, 14 s.",
+    "Done: 30 tracks queued in Kitchen, 31 not in library, 14 s.":
+        "Fertig: 30 Titel in Kitchen eingereiht, 31 nicht in der Bibliothek, 14 s.",
     "Voice, Kitchen Echo: tracks like Here Comes The Sun by The Beatles, to Kitchen":
         "Sprache, Kitchen Echo: Titel wie Here Comes The Sun von The Beatles, in Kitchen",
     "AI Playlist: rainy Sunday morning  (target 25 tracks)": "KI-Playlist: rainy Sunday morning  (Ziel 25 Titel)",
@@ -338,21 +336,21 @@ DEMO_BUILDS = [
     ("2026-10-04 19:12:40", "main", "Main Window", "Speakers", "10001", "AI Playlist", "AI", 22, 0, "", 0, 1,
      None, None, "19:12  AI Playlist: rainy Sunday morning  (target 25 tracks)\nDone: 22 tracks queued in Speakers, "
      "0 not in library, 11 s."),
-    ("2026-10-04 20:40:12", "main", "Shortcut", "Speakers", "10001", "Track Matching", "Last.fm, ListenBrainz", 30,
+    ("2026-10-04 20:40:12", "main", "Shortcut", "Speakers", "10001", "Track Matching", "ListenBrainz", 30,
      47, "Relaxed, 0 removed", 0, 0, None, None, "20:40  Shortcut: Similar Tracks\nDone: 30 tracks queued in "
      "Speakers, 47 not in library, 12 s."),
     ("2026-10-04 20:51:03", "demo-lounge", "Lounge Dot", "", "", "Album", "", None, None, "", 1, 0, None, None,
      "20:51  Voice, Lounge Dot: album Abbey Raod\n  Problem: Alexa said \"I couldn't find an album called "
      "Abbey Raod.\""),
     ("2026-10-04 21:14:22", "main", "Main Window", "Speakers", "10001", "Track Matching",
-     "Last.fm, ListenBrainz, YouTube", 30, 62, "Balanced, 1 removed", 0, 0, None, None, "\n".join(DEMO_CONSOLE)),
+     "ListenBrainz, YouTube", 30, 31, "Balanced, 1 removed", 0, 0, None, None, "\n".join(DEMO_CONSOLE)),
     ("2026-10-04 21:20:05", "demo-kitchen", "Kitchen Echo", "Kitchen", "10002", "Track Matching",
-     "Last.fm, ListenBrainz, YouTube", 30, 62, "Balanced, 2 removed", 1, 1, 5, 1, KITCHEN_TEXT),
+     "ListenBrainz, YouTube", 30, 31, "Balanced, 2 removed", 1, 1, 5, 1, KITCHEN_TEXT),
     ("2026-10-04 21:31:47", "demo-kitchen", "Non-stop", "Kitchen", "10002", "Track Matching",
-     "Last.fm, ListenBrainz, YouTube", 30, 55, "Balanced, 3 removed", 0, 0, 5, 2,
+     "ListenBrainz, YouTube", 30, 55, "Balanced, 3 removed", 0, 0, 5, 2,
      "21:31  Non-stop: Kitchen reached its last track\nDone: 30 tracks queued in Kitchen, 55 not in library, 12 s."),
     ("2026-10-04 21:42:09", "demo-kitchen", "Non-stop", "Kitchen", "10002", "Track Matching",
-     "Last.fm, ListenBrainz, YouTube", 28, 41, "Balanced, 1 removed", 0, 0, 5, 3,
+     "ListenBrainz, YouTube", 28, 41, "Balanced, 1 removed", 0, 0, 5, 3,
      "21:42  Non-stop: Kitchen reached its last track\nDone: 28 tracks queued in Kitchen, 41 not in library, 13 s."),
 ]
 
@@ -412,16 +410,28 @@ def load_gui():
     return gui
 
 
+SECRET_ENDS = ("_KEY", "_TOKEN", "_SECRET", "_PASS", "_PASSWORD")
+# The standard playlists' sources as a fresh install has them, whatever the .env the shots are taken beside says
+SHIPPED_AS_IS = ("SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "SIMILAR_ARTIST_TRACK_COUNT", "SIMILAR_TRACK_SOURCES",
+                 "SIMILAR_TRACK_MIN_AGREEMENT", "TOP_TRACK_SOURCES")
+
+
 def demo_env(src, dst):
     """A copy of .env with every key and password swapped for a dummy."""
     lines, seen = [], set()
-    replace = dict(DEMO_KEYS, **DEMO_ENV)
+    import engine
+    shipped = dict(line.split("=", 1) for line in engine.DEFAULT_ENV.splitlines()
+                   if "=" in line and line.split("=", 1)[0] in SHIPPED_AS_IS)
+    replace = dict(shipped, **DEMO_KEYS, **DEMO_ENV)
     if os.path.exists(src):
         with open(src, encoding="utf-8") as f:
             for line in f.read().splitlines():
                 key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
                 if key in replace:
                     line = f"{key}={replace[key]}"
+                    seen.add(key)
+                elif key and key.endswith(SECRET_ENDS):
+                    line = f"{key}="   # a secret the demo doesn't know of never reaches a shot
                     seen.add(key)
                 lines.append(line)
     lines += [f"{k}={v}" for k, v in replace.items() if k not in seen]
@@ -463,13 +473,13 @@ def start_demo(gui, temp):
     for started, seed, zone, asked, seen in DEMO_MORE_SESSIONS:   # Discover > Missing Artists (1.34.0), before the session Sessions opens on
         sid = con.execute("INSERT INTO sessions (started_at, mode, seed_artist, seed_track, seed_album, sources, queued, "
                           "zone, asked_by) VALUES (?,?,?,?,?,?,?,?,?)",
-                          (started, "similar", seed, "", "", "Last.fm, ListenBrainz, Deezer", 30, zone, asked)).lastrowid
+                          (started, "similar", seed, "", "", "Deezer Radio, ListenBrainz", 30, zone, asked)).lastrowid
         for artist, track, sources, found in seen:
             con.execute("INSERT INTO discoveries (session_id, artist, track, sources, found) VALUES (?,?,?,?,?)",
                         (sid, artist, track, sources, 1 if found else 0))
     cur = con.execute("INSERT INTO sessions (started_at, mode, seed_artist, seed_track, seed_album, sources, queued) "
                       "VALUES (?,?,?,?,?,?,?)", (DEMO_SESSION_TIME, "similar", "The Beatles", "Here Comes The Sun",
-                                                 "Abbey Road", "Last.fm, ListenBrainz, Deezer, YouTube", 30))
+                                                 "Abbey Road", "Deezer Radio, ListenBrainz", 30))
     for artist, track, sources, found in DEMO_DISCOVERIES:
         con.execute("INSERT INTO discoveries (session_id, artist, track, sources, found) VALUES (?,?,?,?,?)",
                     (cur.lastrowid, artist, track, sources, 1 if found else 0))
@@ -488,6 +498,8 @@ def start_demo(gui, temp):
     for device_id, name, zone, own, heard in DEMO_DEVICES:
         con.execute("INSERT INTO voice_devices (device_id, name, zone, last_heard, own_settings) VALUES (?,?,?,?,?)",
                     (device_id, name, zone, heard, own))
+    # 1.46.0's one look at Last.fm counts as done: the demo world has no Last.fm key and nothing to move
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('lastfm_left', 'kept')")
     con.commit()
     saved_playlists.set_main_settings({"rows": {pid: dict(row) for pid, row in DEMO_SAVED_ROWS.items()}})
     # Playlists and devices: the standard five from the demo .env, a Kitchen Tracks playlist of your own with a

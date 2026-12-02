@@ -42,6 +42,15 @@ def test_down_by_default_as_a_row_of_filters_the_sentence_unchanged(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
+def test_the_drop_down_fits_its_longest_choice(app, ui):
+    """Guard (2 Dec 2026, the German shots): the box was thirty characters, and both German choices and the English ↕ are longer."""
+    pick_button(ui, "Similar Artists")
+    ui.pump(0.4)
+    box = ui.settings._button_page.adaptive_tick
+    assert int(str(box.cget("width"))) >= max(len(v) for v in box.cget("values")), box.cget("values")
+    assert not ui.errors, ui.errors[0]
+
+
 def test_radio_has_it_too(app, ui):
     import buttons
     s = ui.settings

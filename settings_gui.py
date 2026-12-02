@@ -5607,7 +5607,9 @@ class SettingsTab(tk.Frame):
                 host = tk.Frame(mine)
                 labels = {"down": t(HITS_CHOICES["down"]), "both": t(HITS_CHOICES["both"])}
                 shown = tk.StringVar(value=labels["both" if var.get() == "both" else "down"])
-                button = TCombobox(host, textvariable=shown, state="readonly", width=30, values=list(labels.values()))
+                button = TCombobox(host, textvariable=shown, state="readonly",
+                                   width=max(30, max(len(x) for x in labels.values()) + 2),   # German runs longer
+                                   values=list(labels.values()))
                 button.pack(side="left")
                 note = tk.Label(host, text="", fg=seed_fg)
                 note.pack(side="left", padx=(10, 0))
