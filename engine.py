@@ -1342,6 +1342,12 @@ def db():
                     _backfill_session_zones(con)
                 if "no_answer" not in [c[1] for c in con.execute("PRAGMA table_info(sessions)")]:
                     con.execute("ALTER TABLE sessions ADD COLUMN no_answer TEXT")   # 1.35.0: sources that didn't answer
+                if not con.execute("SELECT 1 FROM meta WHERE key=?", (DEEZER_PAGES_KEY,)).fetchone():
+                    # Deezer now picks the page whose songs you own (2 Dec 2026): answers kept from a namesake's page
+                    # (a month, a year or for good) would otherwise stay, so Deezer's lists are asked for afresh once
+                    con.execute("DELETE FROM cache WHERE lower(source)='deezer' AND kind IN "
+                                "('similar', 'top_tracks', 'discography')")
+                    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (DEEZER_PAGES_KEY,))
                 con.commit()
                 _db = con
                 import_legacy_csv()
@@ -2824,18 +2830,62 @@ def _loose_name(name):
     return loose or plain
 
 
+DEEZER_PAGES_KEY = "deezer_pages_by_library"   # meta: Deezer's kept lists cleared once for the page rule below
+DEEZER_SEARCH = 25   # pages asked for by name: Air has two same-name pages in Deezer's first ten, five in its first 25
+DEEZER_CLEAR_WIN = 2   # owned songs (or albums) one page must lead by to count as the one you own
+
+
+def _deezer_owned(artist_name, page_id):
+    """(owned top songs, owned album titles) for one Deezer page, against the library."""
+    import library
+    try:
+        top = requests.get(f"https://api.deezer.com/artist/{page_id}/top", params={"limit": 20}).json().get("data", [])
+        albums = requests.get(f"https://api.deezer.com/artist/{page_id}/albums", params={"limit": 50}).json().get("data", [])
+    except Exception:
+        return 0, 0
+    songs = sum(1 for x in top if library.find_track_key(artist_name, x.get("title") or ""))
+    owned = library.album_titles(artist_name)
+    return songs, sum(1 for a in albums if library.norm(a.get("title") or "") in owned)
+
+
+def _deezer_by_library(artist_name, pages):
+    """
+    Of several same-name pages, the one whose songs you own (Ben, 1 Dec 2026, "let's go with your recommendation"):
+    Deezer's most-fans page is a namesake for Pitch Black, Naomi and Kora, whose right pages' top songs matched the
+    library 17 of 18, 16 of 20 and 6 of 11 and the wrong ones' none. Top songs first, owned albums second; a page
+    has to lead clearly (DEEZER_CLEAR_WIN), else None and the fan count decides as before. Kept like other answers.
+    """
+    import library
+    if not library._loaded_at:
+        return None   # only with the library to hand: never loaded for this
+    key = f"{artist_key(artist_name)}|" + ",".join(sorted(str(p["id"]) for p in pages))
+    hit = cache_get("Deezer", "page", key)
+    if hit is not None:
+        return hit[0] if hit else None
+    counts = {p["id"]: _deezer_owned(artist_name, p["id"]) for p in pages}
+    chosen = None
+    for which in (0, 1):   # songs, then albums
+        ranked = sorted(counts.items(), key=lambda kv: -kv[1][which])
+        if ranked[0][1][which] and ranked[0][1][which] - ranked[1][1][which] >= DEEZER_CLEAR_WIN:
+            chosen = ranked[0][0]
+            break
+    cache_put("Deezer", "page", key, [chosen] if chosen else [])
+    return chosen
+
+
 def deezer_artist_id(artist_name, verbose=False):
     """
     Resolves an artist name to a Deezer ID. Deezer's search isn't ranked
     by popularity and common names return several artists, so prefer an
-    exact name match and, within that, the highest fan count.
+    exact name match; of several, the one whose songs you own, else the
+    highest fan count.
     """
     if artist_name in _deezer_id_cache:
         return _deezer_id_cache[artist_name]
     artist_id = None
     try:
         r = requests.get("https://api.deezer.com/search/artist",
-                         params={"q": artist_name, "limit": 10})
+                         params={"q": artist_name, "limit": DEEZER_SEARCH})
         data = r.json().get("data", [])
         if data:
             # punctuation ignored (23 Nov 2026): Deezer files the real P.O.D. as "P.O.D" and an empty namesake as
@@ -2844,10 +2894,13 @@ def deezer_artist_id(artist_name, verbose=False):
             exact = [a for a in data if _loose_name(a.get("name", "")) == target]
             pool = exact if exact else data
             best = max(pool, key=lambda a: a.get("nb_fan", 0))
+            owned = _deezer_by_library(artist_name, exact) if len(exact) > 1 else None
+            if owned is not None:
+                best = next(a for a in exact if a["id"] == owned)
             artist_id = best["id"]
             if verbose:
-                debug(f"Deezer: using '{best.get('name')}' (id {artist_id}, "
-                      f"{best.get('nb_fan', 0)} fans) from {len(data)} search hits")
+                debug(f"Deezer: using '{best.get('name')}' (id {artist_id}, {best.get('nb_fan', 0)} fans"
+                      f"{', the one whose songs you own' if owned is not None else ''}) from {len(data)} search hits")
     except Exception as e:
         no_answer("Deezer", "  " + t("Problem: Deezer didn't answer when searching for {artist_name} ({e}).", artist_name=artist_name, e=e))
     _deezer_id_cache[artist_name] = artist_id

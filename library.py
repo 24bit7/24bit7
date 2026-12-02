@@ -875,6 +875,15 @@ def artist_in_text(text):
     return artist, " ".join(rest)
 
 
+def album_titles(artist):
+    """The albums you own by an artist, as norm() titles (Deezer's page check, 2 Dec 2026)."""
+    ensure_loaded()
+    target = norm(artist)
+    with _lock:
+        return {norm(row.get("Album") or "") for row in _tracks
+                if row.get("Album") and target in [norm(a) for a in (row.get("Artist") or "").split(";")]}
+
+
 def artist_tracks(heard):
     """
     Every track by the closest artist: tagged as the artist (multi-artist tags

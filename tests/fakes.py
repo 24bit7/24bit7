@@ -414,6 +414,8 @@ class FakeWeb:
         self.plays = {}                 # artist -> Last.fm play counts for its top tracks, in order (else even)
         self.acr_miss = set()           # (artist, title) ListenBrainz's own lookup can't find
         self.discography = {}           # artist -> [(album, release date, record type, [track titles])] on Deezer
+        self.namesakes = {}             # artist -> more Deezer pages of the same name: [{"id", "fans", "top": titles,
+                                        # "albums": titles, "related": names}], found beside the fake's own page
         self.radio = {}                 # artist -> its Deezer radio, a list of (artist, title) per asking (the last
                                         # one repeats); an artist not here gets a radio made from the fake's own lists
         self.tidal_login = {"challenge": None, "code": "good-code", "refresh": "fake-refresh",
@@ -495,7 +497,15 @@ class FakeWeb:
         if service == "deezer":
             if path == "/search/artist":
                 q = params.get("q", "")
-                return Resp(data={"data": [] if empty else [{"id": abs(hash(q.lower())) % 10**8, "name": q, "nb_fan": 9}]})
+                pages = [{"id": abs(hash(q.lower())) % 10**8, "name": q, "nb_fan": 9}] + \
+                        [{"id": p["id"], "name": q, "nb_fan": p["fans"]} for p in self.namesakes.get(q, [])]
+                return Resp(data={"data": [] if empty else pages})
+            m = re.match(r"/artist/(\d+)/(top|albums|related)", path)
+            page = next((p for ps in self.namesakes.values() for p in ps if m and p["id"] == int(m.group(1))), None)
+            if page is not None:   # a namesake's page
+                field = {"top": "top", "albums": "albums", "related": "related"}[m.group(2)]
+                key = "name" if field == "related" else "title"
+                return Resp(data={"data": [] if empty else [{key: x} for x in page.get(field, [])]})
             m = re.match(r"/artist/(\d+)/albums", path)
             if m:   # the discography: albums numbered by their place in the fake's own list
                 name = self._deezer_name(int(m.group(1)))
