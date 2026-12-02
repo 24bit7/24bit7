@@ -94,20 +94,15 @@ def test_the_count_asked_for_sets_how_many_stations(app, radio):
     assert r.has(f"You asked for 40 stations; {made} is as many as stand alone"), r.text()
 
 
-def test_a_new_count_asks_last_fm_nothing_new(app, radio):
+def test_a_new_count_asks_nothing_new(app, radio):
     play_counts(app, EVERYONE)
     radio.analyse(app.Lines())
-    canon = sum(1 for c in app.web.calls if c[2].get("method") == "tag.gettopartists")
-    assert canon
+    before = len(app.web.calls)
     radio.set_row(count=2)
     radio.analyse(app.Lines(), fresh=False)
     radio.set_row(count=None)
     radio.analyse(app.Lines(), fresh=False)
-    assert sum(1 for c in app.web.calls if c[2].get("method") == "tag.gettopartists") == canon, \
-        "the genres' top artists kept from last time"
-    radio.analyse(app.Lines())
-    assert sum(1 for c in app.web.calls if c[2].get("method") == "tag.gettopartists") > canon, \
-        "Re-analyse asks again"
+    assert len(app.web.calls) == before, "the genres kept from last time"
 
 
 def test_a_renamed_station_keeps_its_name_and_its_buttons(app, radio):

@@ -96,13 +96,14 @@ def test_test_my_sources_leaves_last_fm_out_when_refused(app, said):
     assert "lastfm" in [c for c, _ in source_test.sources_to_test()["artists"]], "asked afresh each test"
 
 
-def test_radio_keeps_no_refusal_as_no_tags(app, said):
+def test_radio_doesnt_ask_last_fm_for_genres(app, said):
+    """Radio's genres come from MusicBrainz since 2 Dec 2026, so a refused key leaves them whole."""
     import radio
     lastfm_only(app)
     app.web.lastfm_refuses = 33
     cache = radio.artist_tags([("the beatles", "The Beatles"), ("queen", "Queen")], app.Lines(), cache={})
-    assert "the beatles" not in cache and "queen" not in cache
-    assert len(lastfm_calls(app)) == 1
+    assert cache["the beatles"] and cache["queen"]
+    assert not lastfm_calls(app)
 
 
 def test_radios_empty_tags_are_cleared_once(app):

@@ -18,19 +18,14 @@ def view_of(owned_plays):
             for k, p in owned_plays.items()}
 
 
-def test_your_own_most_played_come_first_and_the_canon_fills(radio, monkeypatch):
-    own = {f"own{i:02}": 100 - i for i in range(15)}
-    canon = [f"canon{i:02}" for i in range(15)]
-    view = view_of(dict(own, **{c: 1 for c in canon}))
-    monkeypatch.setattr(radio, "_canon", lambda genres, view, owned_ok, report: list(canon))
-    picked = [n.lower() for n in radio.pillars_for(list(own), Counter(), view, print)]
-    assert len(picked) == 20
-    assert picked[:12] == [f"own{i:02}" for i in range(12)], picked
-    assert picked[12:] == canon[:8], "eight of the canon after"
+def test_the_pillars_are_your_own_most_played(radio):
+    """The canon (Last.fm's best known for the genres) went with Last.fm's API, 2 Dec 2026: twenty of your own."""
+    own = {f"own{i:02}": 100 - i for i in range(25)}
+    others = {f"other{i:02}": 500 for i in range(5)}   # played more, but not in this lane
+    picked = [n.lower() for n in radio.pillars_for(list(own), Counter(), view_of(dict(own, **others)), print)]
+    assert picked == [f"own{i:02}" for i in range(20)], picked
     few = {f"own{i:02}": 100 - i for i in range(4)}
-    picked = [n.lower() for n in radio.pillars_for(list(few), Counter(), view_of(dict(few, **{c: 1 for c in canon})),
-                                                   print)]
-    assert picked[:4] == list(few) and len(picked) == 19, "the canon fills what your own can't"
+    assert [n.lower() for n in radio.pillars_for(list(few), Counter(), view_of(few), print)] == list(few)
 
 
 def lane(lid, pillars, children=()):
@@ -70,10 +65,11 @@ def test_an_artist_another_station_fits_better_is_left_out(radio, monkeypatch, a
     assert fits("Nobody Knows"), "no genres: nothing says where it belongs"
     asked = []
 
-    def lastfm(params):
-        asked.append(params["artist"])
-        return {"toptags": {"tag": [{"name": "classic rock", "count": 100}]}}
-    monkeypatch.setattr(radio, "_lastfm", lastfm)
+    def fetch(pairs, cache, known_only=False, **_):
+        assert known_only, "never waits on MusicBrainz's one a second while a station plays"
+        asked.extend(n for _a, n in pairs)
+        return {a: [("classic rock", 100)] for a, _n in pairs}
+    monkeypatch.setattr(radio, "fetch_tags", fetch)
     fits.learn(["Nobody Knows", "Queen"])
     assert asked == ["Nobody Knows"], "asks only about the ones not yet known"
     assert not fits("Nobody Knows") and "nobody knows" in store[radio.TAGS_KEY], "kept for next time"

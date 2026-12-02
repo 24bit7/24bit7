@@ -12,10 +12,9 @@ Analysis (once, then by hand with Re-analyse)
                     both halves have LANE_MIN artists and PILLARS_TO_SPLIT pillars of their own. A half
                     that's nearly a copy of its lane (most of its pillars the same) gives way to its own
                     halves, so a split always shows something new (7 Nov 2026)
-  Pillars           about twelve of your own most played in the lane, blended with about eight of the
-                    sources' canon for it (Last.fm's top artists for its genres) that you own (PILLAR_OWNED
-                    tracks or more), each side filling the other's gap: your own first since 7 Nov 2026, as
-                    broad tags pulled mainstream acts into the canon. Compilations (every track named
+  Pillars           twenty of your own most played in the lane that you own PILLAR_OWNED tracks or more by.
+                    Until December 2026 eight were the sources' canon (Last.fm's top artists for its genres),
+                    dropped with Last.fm's API: the free lists were noise for broad genres. Compilations (every track named
                     "Artist - Title", or Various Artists) are never pillars. Your edits (Edit on a station's
                     row) are laid over them, kept by the station's genre path
   Resting           too little played yet (fewer than MIN_ARTISTS played artists with genres): Radio rests
@@ -45,7 +44,7 @@ from i18n import t, tn
 
 MIN_PLAYS = 10          # an artist with this many plays counts as played
 MIN_ARTISTS = 40        # played artists with genres needed before Radio wakes
-TAG_MIN = 10            # a Last.fm tag's weight (0 to 100) to count
+TAG_MIN = 10            # a genre's weight (0 to 100) to count
 TAGS_PER_ARTIST = 8
 LANES_MAX = 24
 LANE_MIN = 5
@@ -66,10 +65,8 @@ STATIONS_MAX = 40      # the most stations the Stations section's box asks for
 ANALYSIS_KEY = "radio_analysis"
 ROW_KEY = "radio_row"   # the face's lane (the last played), the lanes split open, the station count asked for
 TAGS_KEY = "radio_tags"
-CANON_KEY = "radio_canon"   # Last.fm's top artists per genre: kept so a new station count re-cuts in seconds
 NAMES_KEY = "radio_names"   # the stations you renamed: {its genre path: your name}
 PILLARS_KEY = "radio_pillars"   # your pillar edits: {a station's genre path: {"add": [names], "remove": [names]}}
-_canon_cache = None         # the CANON_KEY cache while an analysis runs
 NOT_GENRE = re.compile(
     r"^(seen live|favou?rites?|love|loved|awesome|beautiful|male vocalists?|female vocalists?|\d{2,4}s?|"
     r"british|uk|american|usa|english|german|french|canadian|australian|irish|scottish|swedish|norwegian|"
@@ -410,63 +407,107 @@ def is_compilation(view_row):
 
 # --- the sources ------------------------------------------------------------------------------------
 
-def _lastfm(params):
-    """Through engine.lastfm (2 Dec 2026), so a refusal is said once and raised, never kept as no tags."""
-    return engine.lastfm(params, timeout=15)
+# Genres from MusicBrainz (sprint item 5, Ben, 1 Dec 2026), read keyless and in batches through ListenBrainz's
+# artist metadata; only the artist's MusicBrainz ID is looked up at MusicBrainz, one a second, and kept. Measured
+# 1 Dec 2026 on 402 of Ben's artists: 89% tagged, and 76% of those land in the same one of his thirteen stations as
+# on Last.fm's tags. Genres already kept from Last.fm stay, so stations don't move; a MusicBrainz genre takes the
+# spelling already kept ("trip hop" is kept as "trip-hop" where Last.fm had it so), as stations and your names for
+# them are keyed by their genres.
+METADATA_URL = "https://api.listenbrainz.org/1/metadata/artist/"
+METADATA_BATCH = 25
+
+
+def _fold(genre):
+    return " ".join(genre.replace("-", " ").replace("_", " ").split())
+
+
+def _spellings(cache):
+    """{folded genre: the spelling the kept genres use most}."""
+    seen = defaultdict(Counter)
+    for tags in cache.values():
+        for g, _w in tags or []:
+            seen[_fold(g)][g] += 1
+    return {f: c.most_common(1)[0][0] for f, c in seen.items()}
+
+
+def _known_mbid(name):
+    """The artist's MusicBrainz ID if it's already kept (no waiting on MusicBrainz), else None."""
+    engine.load_known_mbids()
+    return engine._mbid_cache.get(engine.artist_key(name))
+
+
+def fetch_tags(pairs, cache, known_only=False, cancelled=None, progress=None):
+    """
+    {artist key: [(genre, weight)]} from MusicBrainz for [(artist key, name)], weights out of a hundred (the
+    artist's most voted genre is a hundred). MusicBrainz's genres are used where it has any, else its free tags.
+    An artist MusicBrainz doesn't know, or knows with no tags, is [] (a real answer, kept); one that couldn't be
+    asked (no internet) is left out, so it's asked next time. known_only: only artists whose ID is already kept,
+    so nothing waits on MusicBrainz's one a second (Radio's check while a station plays).
+    """
+    spell = _spellings(cache)
+    out, ids = {}, {}
+    for i, (a, name) in enumerate(pairs, 1):
+        if cancelled is not None and cancelled():
+            break
+        mbid = _known_mbid(name) if known_only else engine.musicbrainz_artist_id(name)
+        if mbid:
+            ids[mbid] = a
+        elif not known_only and name in engine._mbid_confirmed_misses:
+            out[a] = []
+        if progress is not None and i % 100 == 0:
+            progress(i)
+    mbids = list(ids)
+    for start in range(0, len(mbids), METADATA_BATCH):
+        batch = mbids[start:start + METADATA_BATCH]
+        try:
+            r = requests.get(METADATA_URL, params={"artist_mbids": ",".join(batch), "inc": "tag"},
+                                    headers={"User-Agent": engine.USER_AGENT}, timeout=20)
+            if r.status_code != 200:
+                engine.debug(f"Radio: MusicBrainz genres answered {r.status_code}")
+                continue
+            rows = r.json()
+        except Exception as e:
+            engine.debug(f"Radio: no genres from MusicBrainz ({e})")
+            continue
+        for mbid in batch:
+            out[ids[mbid]] = []
+        for row in rows if isinstance(rows, list) else []:
+            a = ids.get(row.get("artist_mbid") or row.get("mbid"))
+            tags = ((row.get("tag") or {}).get("artist") or [])
+            genres = [x for x in tags if x.get("genre_mbid")] or tags
+            top = max([int(x.get("count") or 0) for x in genres] or [0])
+            if a is None or top <= 0:
+                continue
+            ranked = sorted(genres, key=lambda x: -int(x.get("count") or 0))
+            out[a] = [(spell.get(_fold(x["tag"].lower().strip()), x["tag"].lower().strip()),
+                       round(100 * int(x.get("count") or 0) / top)) for x in ranked if x.get("tag")]
+    return out
 
 
 def artist_tags(names, report, cache=None):
     """
-    {artist key: [(genre, weight)]} from Last.fm, for the artists not already cached. Kept between
-    analyses, so a Re-analyse only asks about new artists. None for an artist Last.fm couldn't answer.
+    {artist key: [(genre, weight)]} for the artists not already kept, from MusicBrainz (Last.fm's until December
+    2026, whose kept answers stay). Kept between analyses, so a Re-analyse only asks about new artists.
     """
     cache = dict(_meta(TAGS_KEY, {})) if cache is None else cache
     todo = [(a, n) for a, n in names if a not in cache]
-    if todo:
-        report("  " + t("Asking Last.fm for the genres of {count} artists. The first time takes a few minutes.",
-                        count=len(todo)))
-    failed = 0
-    for i, (a, name) in enumerate(todo, 1):
-        engine.check_cancelled()
-        try:
-            data = _lastfm({"method": "artist.gettoptags", "artist": name, "autocorrect": 1})
-            cache[a] = [(x["name"].lower().strip(), int(x.get("count", 0)))
-                        for x in data.get("toptags", {}).get("tag", [])]
-        except engine.LastfmRefused:
-            failed += len(todo) - i + 1   # the rest aren't asked: the key's been turned away, said once
-            break
-        except Exception as e:
-            engine.debug(f"Radio: no tags for {name} ({e})")
-            failed += 1
-            continue   # not cached, so the next analysis asks again
-        if i % 100 == 0:
-            _set_meta(TAGS_KEY, cache)
-            report("    " + t("{done} of {count}...", done=i, count=len(todo)))
-        time.sleep(0.2)
+    if not todo:
+        return cache
+    report("  " + tn("Asking MusicBrainz for the genres of {count} artist.",
+                     "Asking MusicBrainz for the genres of {count} artists, about a second each the first time.",
+                     len(todo)))
+
+    def progress(i):
+        report("    " + t("{done} of {count}...", done=i, count=len(todo)))
+    found = fetch_tags(todo, cache, cancelled=lambda: engine.CANCEL_REQUESTED.is_set(), progress=progress)
+    engine.check_cancelled()
+    cache.update(found)
     _set_meta(TAGS_KEY, cache)
+    failed = len(todo) - len(found)
     if failed:
-        report("  " + t("Note: Last.fm didn't answer for {count} artists; their own Genre tags stood in.", count=failed))
+        report("  " + t("Note: MusicBrainz didn't answer for {count} artists; their own Genre tags stood in.",
+                        count=failed))
     return cache
-
-
-def tag_top_artists(tag, limit=100):
-    """Last.fm's top artists for a genre, best first."""
-    try:
-        data = _lastfm({"method": "tag.gettopartists", "tag": tag, "limit": limit})
-        return [x["name"] for x in data.get("topartists", {}).get("artist", [])]
-    except Exception as e:
-        engine.debug(f"Radio: no top artists for {tag} ({e})")
-        return []
-
-
-def _top_for(tag):
-    """tag_top_artists, from the analysis's cache when it has the genre (a new station count asks nothing)."""
-    if _canon_cache is not None and _canon_cache.get(tag):
-        return list(_canon_cache[tag])
-    found = tag_top_artists(tag)
-    if _canon_cache is not None and found:
-        _canon_cache[tag] = found
-    return found
 
 
 def genres_for(a, view_row, cache):
@@ -579,46 +620,20 @@ def _lane_info(members, artists, vecs, view):
     return genres
 
 
-def _canon(genres, view, owned_ok, report):
-    """The sources' canon for a lane: Last.fm's top artists for its top genres that you own. Artist keys, best first."""
-    tags = [g for g, _ in genres.most_common(2)]
-    ranked = []
-    lists = [_top_for(g) for g in tags]
-    lists = [x for x in lists if x]
-    if len(lists) == 2:   # both genres: artists high in both first, by their summed rank
-        a_rank = {engine.artist_key(n): i for i, n in enumerate(lists[0])}
-        b_rank = {engine.artist_key(n): i for i, n in enumerate(lists[1])}
-        both = sorted(set(a_rank) & set(b_rank), key=lambda k: a_rank[k] + b_rank[k])
-        ranked = both + [engine.artist_key(n) for n in lists[0] + lists[1]]
-    elif lists:
-        ranked = [engine.artist_key(n) for n in lists[0]]
-    out = []
-    for a in ranked:
-        if a in owned_ok and a not in out:
-            out.append(a)
-    return out
-
-
 def pillars_for(members_keys, genres, view, report, elsewhere=(), own_keys=None):
     """
-    About twelve of your own most played in the lane and eight canon, each side filling the other's gap.
-    elsewhere: artists you play that the analysis put in another lane, so the canon doesn't pull them in.
+    Your own most played in the lane, up to twenty. Until December 2026 eight of them were the canon, Last.fm's
+    best-known artists for the lane's genres that you own; dropped with Last.fm's API (sprint item 5): the
+    free lists were good for narrow genres and noise for broad ones ("electronic" gave U2), and your own most
+    played had come first since 7 Nov 2026 anyway.
+    elsewhere: artists you play that the analysis put in another lane.
     """
     elsewhere = set(elsewhere)
     owned_ok = {a for a, v in view.items() if v["owned"] >= PILLAR_OWNED and not is_compilation(v)
                 and a not in elsewhere}
-    canon = _canon(genres, view, owned_ok, report)
     own = sorted((a for a in (members_keys if own_keys is None else own_keys) if a in owned_ok),
                  key=lambda a: -view[a]["plays"])   # a stray folded in from a tiny group isn't one of the lane's own
-    total = PILLARS_CANON + PILLARS_OWN
-    take_own = min(len(own), max(PILLARS_OWN, total - len(canon)))
-    picked = own[:take_own]
-    for a in canon + own[take_own:]:
-        if len(picked) >= total:
-            break
-        if a not in picked:
-            picked.append(a)
-    return [view[a]["name"] for a in picked]
+    return [view[a]["name"] for a in own[:PILLARS_CANON + PILLARS_OWN]]
 
 
 def _make_lane(lane_id, node, kids, leaves, artists, vecs, view, report, depth, prefer=None, extra=()):
@@ -693,16 +708,10 @@ def _stations_cut(n, merges, leaves, asked):
 def analyse(report=print, fresh=True):
     """
     Reads plays, asks the sources for genres, makes the lanes and their pillars, and keeps the lot.
-    fresh: Re-analyse asks Last.fm for each genre's top artists again; a new station count (fresh False)
-    uses the ones kept from last time, so it takes seconds.
+    fresh: a Re-analyse; a new station count is fresh False. Both ask only about artists whose genres aren't
+    kept yet (until December 2026 a Re-analyse also asked Last.fm for each genre's top artists again).
     """
-    global _canon_cache
-    _canon_cache = {} if fresh else dict(_meta(CANON_KEY, {}))
-    try:
-        return _analyse(report)
-    finally:
-        _set_meta(CANON_KEY, _canon_cache)
-        _canon_cache = None
+    return _analyse(report)
 
 
 def _analyse(report):
@@ -1134,7 +1143,8 @@ def fitter(lane_):
     Grimes in Soundtrack and Burial in House. Without this only the Moderator, which needs AI, kept a round in
     the station: two pillars that both list a pop act brought it in. On Ben's library this kept all 159
     artists the analysis put in Electronic / Ambient and left out 366 of the 388 it put elsewhere.
-    fits.learn(names) asks Last.fm, in parallel, about the ones not yet known.
+    fits.learn(names) asks MusicBrainz about the ones not yet known whose ID is already kept (Last.fm until
+    December 2026).
     """
     tops = (analysis() or {}).get("lanes") or []
     centres = {x["id"]: _unit(x.get("centroid") or {}) for x in tops}
@@ -1158,20 +1168,10 @@ def fitter(lane_):
     def learn(names):
         todo = [(engine.artist_key(n), n) for n in names
                 if engine.artist_key(n) not in cache and engine.artist_key(n) not in asked]
-        if not todo or here not in centres or not engine.LASTFM_KEY:
+        if not todo or here not in centres:
             return
         asked.update(a for a, _n in todo)
-        from concurrent.futures import ThreadPoolExecutor
-
-        def one(pair):
-            try:
-                data = _lastfm({"method": "artist.gettoptags", "artist": pair[1], "autocorrect": 1})
-                return pair[0], [(x["name"].lower().strip(), int(x.get("count", 0)))
-                                 for x in data.get("toptags", {}).get("tag", [])]
-            except Exception:
-                return pair[0], None
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            found = [(a, tags) for a, tags in pool.map(one, todo) if tags is not None]
+        found = fetch_tags(todo, cache, known_only=True)   # IDs already kept: nothing waits on MusicBrainz
         if found:
             cache.update(found)
             kept = _meta(TAGS_KEY, {})

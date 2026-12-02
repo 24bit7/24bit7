@@ -1640,8 +1640,6 @@
   "Pillars this round: {names}.": "Säulen in dieser Runde: {names}.",
   "Radio: nothing found for {name} this time. The sources may not be answering; try again in a minute.": "Radio: Diesmal nichts für {name} gefunden. Die Quellen antworten vielleicht nicht; versuch es in einer Minute noch einmal.",
   "{tracks}, about {minutes} minutes, from {artists} artists.": "{tracks}, etwa {minutes} Minuten, von {artists} Künstlern.",
-  "Asking Last.fm for the genres of {count} artists. The first time takes a few minutes.": "Last.fm wird nach den Genres von {count} Künstlern gefragt. Beim ersten Mal dauert das ein paar Minuten.",
-  "Note: Last.fm didn't answer for {count} artists; their own Genre tags stood in.": "Hinweis: Last.fm hat für {count} Künstler nicht geantwortet; ihre eigenen Genre-Tags sind eingesprungen.",
   "{name}: {artists} artists; pillars {pillars}.": "{name}: {artists} Künstler; Säulen {pillars}.",
   "{done} of {count}...": "{done} von {count}...",
   "Short of {minutes} minutes: {artist} joins ({count} of {most} pillars).": "Noch keine {minutes} Minuten: {artist} kommt dazu ({count} von {most} Säulen).",
@@ -2326,5 +2324,8 @@
   "Needs a ListenBrainz token, which counts the hits. It's free: Settings > Keys.": "Braucht einen ListenBrainz-Token, der die Hits zählt. Er ist kostenlos: Einstellungen > Schlüssel.",
   "Note: Last.fm now answers only keys on a Pro account, so {count} playlist that asked it uses sources that need no key: {names}.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nimmt {count} Playlist, die es gefragt hat, Quellen ohne Schlüssel: {names}.",
   "Note: Last.fm now answers only keys on a Pro account, so {count} playlists that asked it use sources that need no key: {names}.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen {count} Playlists, die es gefragt haben, Quellen ohne Schlüssel: {names}.",
-  "Note: Last.fm now answers only keys on a Pro account, so the settings that asked it use sources that need no key.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen die Einstellungen, die es gefragt haben, Quellen ohne Schlüssel."
+  "Note: Last.fm now answers only keys on a Pro account, so the settings that asked it use sources that need no key.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen die Einstellungen, die es gefragt haben, Quellen ohne Schlüssel.",
+  "Asking MusicBrainz for the genres of {count} artist.": "Frage MusicBrainz nach den Genres von {count} Künstler.",
+  "Asking MusicBrainz for the genres of {count} artists, about a second each the first time.": "Frage MusicBrainz nach den Genres von {count} Künstlern, beim ersten Mal etwa eine Sekunde pro Künstler.",
+  "Note: MusicBrainz didn't answer for {count} artists; their own Genre tags stood in.": "Hinweis: MusicBrainz hat für {count} Künstler nicht geantwortet; ihre eigenen Genre-Tags sind eingesprungen."
 }

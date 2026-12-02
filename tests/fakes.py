@@ -398,6 +398,8 @@ TAGS = {"the beatles": [("rock", 100), ("classic rock", 90), ("60s", 60), ("pop"
         "sigur rós": [("post-rock", 100), ("ambient", 80), ("icelandic", 60)],
         "david guetta": [("dance", 100), ("electronic", 90), ("house", 70)],
         "angus & julia stone": [("folk", 100), ("indie folk", 80), ("acoustic", 50)]}
+# MusicBrainz's genres are the same (since 2 Dec 2026), bar these, which it keeps as plain tags, not genres
+NOT_A_GENRE = {"60s", "british", "icelandic", "acoustic"}
 SOURCE_NAME = {"Jimi Hendrix": "The Jimi Hendrix Experience", "Kinks, The": "The Kinks",
                "Simon & Garfunkel": "Simon and Garfunkel"}
 
@@ -571,6 +573,14 @@ class FakeWeb:
                 plays = self.plays.get(name) or [1000 - i for i in range(len(names))]
                 return Resp(data=[{"recording_name": t, "total_listen_count": plays[i] if i < len(plays) else 1}
                                   for i, t in enumerate(names)])
+            if path == "/1/metadata/artist/":   # MusicBrainz's genres, keyless and in batches (2 Dec 2026)
+                rows = []
+                for mbid in params.get("artist_mbids", "").split(","):
+                    tags = [] if empty else TAGS.get(mbid[5:], [])
+                    rows.append({"artist_mbid": mbid, "name": mbid[5:], "tag": {"artist": [
+                        dict({"artist_mbid": mbid, "count": w, "tag": g},
+                             **({} if g in NOT_A_GENRE else {"genre_mbid": "genre:" + g})) for g, w in tags]}})
+                return Resp(data=rows)
             if path == "/acr-lookup/json":
                 a, t = params.get("artist_credit_name", ""), params.get("recording_name", "")
                 miss = empty or (a, t) in self.acr_miss or a in self.unknown

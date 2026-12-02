@@ -321,13 +321,12 @@ def untagged(names, cache):
 
 def fetch_tags(names, cancelled=lambda: False):
     """
-    Asks Last.fm for the tags of the artists not yet in Radio's tag cache, four at a time, keeping them as it
-    goes. About four hundred artists the first time on Ben's history, a minute or two; after that only the new
-    ones. Returns how many were fetched. Nothing without a Last.fm key.
+    Asks MusicBrainz for the genres of the artists not yet in Radio's tag cache (radio.fetch_tags; Last.fm's
+    until December 2026), a hundred at a time, keeping them as it goes. About four hundred artists the first
+    time on Ben's history, some minutes (MusicBrainz looks up one artist a second); after that only the new
+    ones. Returns how many were fetched.
     """
     import radio
-    if not engine.LASTFM_KEY:
-        return 0
     with _fetch_lock:
         cache = tag_cache()
         todo, seen = [], set()
@@ -338,24 +337,12 @@ def fetch_tags(names, cancelled=lambda: False):
                 todo.append((k, n))
         if not todo:
             return 0
-        from concurrent.futures import ThreadPoolExecutor
-
-        def one(pair):
-            if cancelled():
-                return pair[0], None
-            try:
-                data = radio._lastfm({"method": "artist.gettoptags", "artist": pair[1], "autocorrect": 1})
-                return pair[0], [[x["name"].lower().strip(), int(x.get("count", 0))]
-                                 for x in data.get("toptags", {}).get("tag", [])]
-            except Exception as e:
-                engine.debug(f"Discover: no tags for {pair[1]} ({e})")
-                return pair[0], None
         got = 0
         for start in range(0, len(todo), 100):
             if cancelled():
                 break
-            with ThreadPoolExecutor(max_workers=4) as pool:
-                found = [(k, tags) for k, tags in pool.map(one, todo[start:start + 100]) if tags is not None]
+            found = [[k, [list(x) for x in tags]] for k, tags in
+                     radio.fetch_tags(todo[start:start + 100], cache, cancelled=cancelled).items()]
             if found:
                 kept = tag_cache()   # Radio may have added some meanwhile
                 kept.update(found)

@@ -436,14 +436,14 @@ class ArtistsView(tk.Frame):
         self.count_label.config(text=text)
 
     def _fetch_tags(self):
-        """Last.fm's tags for the artists in the history not yet known, in the background; Sound fills in after."""
+        """MusicBrainz's genres for the artists in the history not yet known, in the background; Sound fills in after."""
         names = set()
         for r in ds.rows():
             names.add(r["artist"])
             if r["seed_artist"]:
                 names.add(r["seed_artist"])
         todo = ds.untagged(sorted(names), ds.tag_cache())
-        if not todo or not engine.LASTFM_KEY:
+        if not todo:
             return
         self._fetching = True
         self._fill_sounds()

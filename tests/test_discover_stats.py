@@ -218,20 +218,21 @@ def test_tags_are_fetched_once_into_radios_cache(app):
     import discover_stats as ds
     import radio
     radio._set_meta(radio.TAGS_KEY, {"the beatles": [["rock", 100]]})
-    asked = lambda: [c for c in app.web.calls if c[0] == "lastfm" and c[2].get("method") == "artist.gettoptags"]
+    asked = lambda: [c for c in app.web.calls if c[0] == "musicbrainz" and c[1].startswith("/ws/2/artist")]
     before = len(asked())
     assert ds.fetch_tags(["The Beatles", "The Kinks", "the kinks", "Pink Floyd"]) == 2
     assert len(asked()) - before == 2, "The Beatles was cached, The Kinks asked once"
     kept = radio._meta(radio.TAGS_KEY, {})
     assert "the kinks" in kept and "pink floyd" in kept and kept["the beatles"] == [["rock", 100]]
     assert ds.fetch_tags(["The Kinks"]) == 0 and len(asked()) - before == 2
+    assert not [c for c in app.web.calls if c[0] == "lastfm"]
 
 
-def test_no_lastfm_key_asks_nothing(app, monkeypatch):
+def test_no_lastfm_key_is_needed(app, monkeypatch):
+    """Last.fm's API answers only Pro keys from 1 Dec 2026: Discover's Sound comes from MusicBrainz, keyless."""
     import discover_stats as ds
     monkeypatch.setattr(app.engine, "LASTFM_KEY", "")
-    before = len(app.web.calls)
-    assert ds.fetch_tags(["The Kinks"]) == 0 and len(app.web.calls) == before
+    assert ds.fetch_tags(["The Kinks"]) == 1
 
 
 def test_a_number_column_is_as_wide_as_its_title_or_its_widest_number(app):

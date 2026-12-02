@@ -78,11 +78,28 @@ def test_analysis_makes_lanes_with_pillars(app, radio):
     every_pillar = {p for x in radio.lanes(include_children=True) for p in x["pillars"]}
     assert "Various Artists" not in every_pillar, "a compilation is never a pillar"
     assert "David Guetta" not in every_pillar, "one track owned: under the pillar mark"
-    assert app.web.calls and any(c[2].get("method") == "tag.gettopartists" for c in app.web.calls), "the canon"
-    asked = sum(1 for c in app.web.calls if c[2].get("method") == "artist.gettoptags")
+    assert not [c for c in app.web.calls if c[0] == "lastfm"], "genres from MusicBrainz, no canon (2 Dec 2026)"
+    genres = lambda: [c for c in app.web.calls if c[1] == "/1/metadata/artist/"]
+    assert genres()
+    asked = len(genres())
     radio.analyse(app.Lines())
-    assert sum(1 for c in app.web.calls if c[2].get("method") == "artist.gettoptags") == asked, \
-        "a Re-analyse only asks about artists it hasn't asked about before"
+    assert len(genres()) == asked, "a Re-analyse only asks about artists it hasn't asked about before"
+
+
+def test_musicbrainz_genres_keep_the_spelling_already_kept(app, radio, monkeypatch):
+    """Stations and your names for them are keyed by genre, so "trip hop" is kept as the "trip-hop" Last.fm gave."""
+    import fakes
+    monkeypatch.setitem(fakes.TAGS, "queen", [("trip hop", 100), ("british", 90), ("rock", 50)])
+    cache = {"massive attack": [("trip-hop", 100)]}
+    got = radio.artist_tags([("queen", "Queen"), ("the beatles", "The Beatles")], app.Lines(), cache=cache)
+    assert got["queen"] == [("trip-hop", 100), ("rock", 50)], "its genres, not the plain tag, in the kept spelling"
+    assert dict(got["the beatles"])["rock"] == 100 and "60s" not in dict(got["the beatles"])
+    assert got["massive attack"] == [("trip-hop", 100)], "what was kept stays"
+
+
+def test_an_artist_musicbrainz_doesnt_know_is_kept_as_no_genres(app, radio):
+    got = radio.artist_tags([("nobody here", "Nobody Here")], app.Lines(), cache={})
+    assert got["nobody here"] == [], "asked once, not every analysis"
 
 
 def test_a_build_plays_a_pillar_first_and_non_stop_carries_on(app, radio):
@@ -112,7 +129,6 @@ def test_a_build_plays_a_pillar_first_and_non_stop_carries_on(app, radio):
 
 
 def test_new_artists_join_a_lane_without_a_reanalyse(app, radio, monkeypatch):
-    monkeypatch.setattr(radio, "tag_top_artists", lambda tag, limit=100: [])   # pillars from your plays alone
     play_counts(app, {k: v for k, v in EVERYONE.items() if k != "The Hollies"})
     radio.analyse(app.Lines())
     play_counts(app, EVERYONE)
