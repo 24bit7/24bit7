@@ -96,7 +96,8 @@ def test_blend_similar_artists(app, alexa):
     z = j.zone("Kitchen").playlist
     assert log.has("Blending in similar artists"), log.text()
     assert z[0::2] == playlist and len(z[1::2]) == len(playlist), log.text()
-    assert any(c[0] == "lastfm" and c[2].get("method") == "artist.getsimilar" for c in app.web.calls)
+    # the standard Artist Matching's sources were asked (Deezer Radio and ListenBrainz since 2 Dec 2026, not Last.fm)
+    assert any(c[0] in ("deezer", "listenbrainz") for c in app.web.calls), app.web.calls
 
 
 def test_blend_tick_from_first_build_reads_as_similar_tracks(app):

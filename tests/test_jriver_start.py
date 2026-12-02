@@ -5,11 +5,25 @@ JRiver. Now a request that finds JRiver gone says so, and if JRiver is on this P
 hung, is never started. No real JRiver is started here: the launch is stood in for.
 """
 
+import threading
 import time
 
 import pytest
 
 from test_voice import KITCHEN, alexa  # noqa: F401  (the fixture)
+
+
+@pytest.fixture(autouse=True)
+def _requests_finished(app):
+    """
+    A request run once JRiver answers is on a thread of its own (jriver-start), which can still be writing the
+    database (a device's record) when a test has seen what it needs; the database closed under it crashed the
+    whole run with an access violation (GitHub, 2 Dec 2026). Each test waits for it before the world is torn down.
+    """
+    yield
+    for th in threading.enumerate():
+        if th.name == "jriver-start":
+            th.join(15)
 
 
 @pytest.fixture
