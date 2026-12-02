@@ -2299,5 +2299,9 @@
   "Choose a Source above, and how the playlist is chosen appears here.": "Wähle oben eine Quelle, dann steht hier, wie die Playlist ausgewählt wird.",
   "Choose a Source": "Quelle wählen",
   "It runs the numbers in this colour above.": "Es steuert die Zahlen in dieser Farbe oben.",
-  "If It Comes Up Short": "Wenn sie zu kurz wird"
+  "If It Comes Up Short": "Wenn sie zu kurz wird",
+  "Deezer Radio gives songs, not artists: about a hundred each time the seed artist's radio is asked, different every time. 24bit7 asks two to four times, as many as it needs, and picks from the songs you own, the ones named most often the most likely. At most: includes the seed artist.": "Deezer Radio liefert Titel, keine Künstler: etwa hundert bei jeder Anfrage an das Radio des Seed-Künstlers, jedes Mal andere. 24bit7 fragt zwei- bis viermal, so oft es nötig ist, und wählt aus den Titeln, die du besitzt; die am häufigsten genannten am wahrscheinlichsten. Höchstens: der Seed-Künstler zählt mit.",
+  "The Play tab's Seed set to Playing Now: a few artists are picked at random from the whole list and each one's radio is asked in turn, so the songs take turns between them. Tracks already in Playing Now are left out. Standard playlist only.": "Seed auf dem Tab Abspielen ist Playing Now: Ein paar Künstler werden zufällig aus der ganzen Liste gewählt, und das Radio jedes einzelnen wird der Reihe nach gefragt, sodass sich ihre Titel abwechseln. Titel, die schon in der Aktuellen Wiedergabe sind, bleiben weg. Nur Standard-Playlist.",
+  "tracks from the seed artist's radio, at most": "Titel aus dem Radio des Seed-Künstlers, höchstens",
+  "artists from Playing Now, at most": "Künstler aus Playing Now, höchstens"
 }

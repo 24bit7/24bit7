@@ -155,3 +155,12 @@ def test_test_my_sources_still_reads_only_the_artist_sources(app):
     """Deezer Radio gives songs, so it isn't scored against the sources that give artists."""
     assert app.engine.DEEZER_RADIO not in app.engine.PROVIDERS
     assert app.engine.DEEZER_RADIO in app.engine.SONG_SOURCES
+
+
+def test_a_deezer_radio_build_is_asked_for_fifty_tracks_at_most(app):
+    """B6 (Ben, 1 Dec 2026, 20:31): the page's box stops at fifty, and a number saved over it builds as fifty."""
+    radio_only(app, SIMILAR_ARTIST_TRACK_COUNT="80")
+    r = build(app)
+    assert app.engine.DEEZER_RADIO_MOST == 50
+    assert r.has("(target 50 tracks)"), r.text()
+    assert not r.has("target 80"), r.text()

@@ -2884,6 +2884,7 @@ DEEZER_RADIO = "deezer_radio"
 DEEZER_RADIO_NAME = "Deezer Radio"
 DEEZER_RADIO_ASKS = (2, 4)     # times one artist's radio is asked in a build: at least, and at most
 DEEZER_RADIO_SHARED = (1, 2)   # the same when several artists seed (a sample of Playing Now, a multi-value artist)
+DEEZER_RADIO_MOST = 50         # the most tracks a Deezer Radio build is asked for (Ben, 1 Dec 2026): four askings give plenty
 
 
 def deezer_radio(artist_name):
@@ -7978,6 +7979,7 @@ def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, see
     sampled: the seeds are artists sampled from Playing Now (pn_keys, its tracks, are left out).
     """
     import library   # here rather than at the top: library imports engine
+    target = min(target, DEEZER_RADIO_MOST) if target else target   # the page's box stops there too
     report("  " + (t("Deezer Radio is the only source ticked: songs from the artist's radio, at most {per} by one "
                      "artist (target {target} tracks).", per=per_artist, target=target) if target else
                    t("Deezer Radio is the only source ticked: songs from the artist's radio, at most {per} by one "

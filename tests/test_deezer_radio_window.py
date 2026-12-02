@@ -30,10 +30,14 @@ def test_one_source_is_picked_from_the_list_and_several_shows_the_ticks(app, ui)
     assert frame.winfo_manager() and agree.winfo_manager(), "several: the ticks and Must agree show"
     p.source_pick("deezer_radio")
     ui.pump(0.3)
+    p = ui.settings._button_page   # Deezer Radio alone has a sentence of its own, so the page is drawn again (B6)
+    frame, agree = p.source_ticks["SIMILAR_SOURCES"], p.agree_cb.master
     assert ticked(p) == ["deezer_radio"] and saved() == ["deezer_radio"] and choice(p) == "Deezer Radio"
     assert not frame.winfo_manager() and not agree.winfo_manager(), "one source: no ticks, nothing to agree"
     p.source_pick("deezer")
     ui.pump(0.3)
+    p = ui.settings._button_page
+    frame = p.source_ticks["SIMILAR_SOURCES"]
     assert ticked(p) == ["deezer"] and saved() == ["deezer"] and choice(p) == "Deezer"
     p.source_pick("several")
     ui.pump(0.3)
@@ -111,9 +115,13 @@ def test_a_stacks_tab_takes_its_sources_name(app, ui):
     ui.pump(0.3)
     pages = s._button_pages
     pages[0].source_pick("deezer")
+    s._source_pane.select(1)   # a source is picked on its own tab
+    ui.pump(0.2)
     pages[1].source_pick("deezer_radio")
     ui.pump(0.3)
     assert [tab.cget("text") for tab in s._source_pane._tabs] == ["Deezer", "Deezer Radio"], "named by source, as they change"
+    assert s._source_pane.index() == 1, "the page drawn again for Deezer Radio's sentence keeps its tab showing"
+    pages = s._button_pages
     pages[1].source_pick("deezer")
     ui.pump(0.3)
     assert [tab.cget("text") for tab in s._source_pane._tabs] == ["Deezer", "Deezer 2"], "a name that comes again is numbered"
@@ -126,6 +134,7 @@ def test_source_info_says_what_the_source_is_like_for_this_kind(app, ui):
     p = pick_button(ui, "Similar Artists")
     p.source_pick("deezer_radio")
     ui.pump(0.3)
+    p = s._button_page   # drawn again for Deezer Radio's sentence
     assert p.source_info.cget("text") == "Source Info"
     assert p.source_info.winfo_rootx() > p.source_button.winfo_rootx() + 200, "at the right of the Source row"
     win = p.source_info_open()
@@ -158,4 +167,47 @@ def test_source_info_says_what_the_source_is_like_for_this_kind(app, ui):
                                  ("tracks", settings_gui.TRACK_SOURCE_NAMES, "similar"), ("top", settings_gui.TOP_SOURCE_NAMES, "top")):
         for code, *_ in s._source_items(kind, names, purpose):
             assert len(source_info.note(kind, code)) == 4, (kind, code)
+    assert not ui.errors, ui.errors[0]
+
+
+def test_deezer_radio_alone_has_its_own_sentence_and_the_artists_boxes_stop_at_the_sources_cap(app, ui):
+    """
+    B6 (Ben, 1 Dec 2026, 20:31): Deezer Radio gives songs, so its line is a number of tracks (up to fifty) and at most
+    so many by one artist. Deezer's related artists stop at twenty and ListenBrainz's list is only good to thirty, so
+    the artists boxes stop there, a number over it coming down.
+    """
+    import buttons
+    words = lambda p, name="current": [w.cget("text") for w in p.seed_boxes[name]["TRACKS_PER_ARTIST_PICK" if name == "current"
+                                       else "PN_TRACKS_PER_ARTIST_PICK"].master.winfo_children() if w.winfo_class() == "Label"]
+    p = pick_button(ui, "Similar Artists")
+    box = p.seed_boxes["current"]["SIMILAR_ARTIST_LIMIT"]
+    assert choice(p) == "Several Sources" and int(box.cget("to")) == 50
+    box.delete(0, "end")
+    box.insert(0, "40")
+    ui.pump(0.3)
+    p.source_pick("listenbrainz")
+    ui.pump(0.4)
+    assert p is ui.settings._button_page, "one artist source to another: the same page, its caps moved"
+    assert int(box.cget("to")) == 30 and box.get() == "30", (box.cget("to"), box.get())
+    p.source_pick("deezer")
+    ui.pump(0.4)
+    assert int(box.cget("to")) == 20 and box.get() == "20"
+    assert buttons.standard("artists")["settings"]["SIMILAR_ARTIST_LIMIT"] == "20"
+    assert int(p.seed_boxes["pn"]["PN_ARTISTS_PER_SAMPLE"].cget("to")) == 20
+    p.source_pick("several")
+    p.vars["SIMILAR_SOURCES"]["listenbrainz"].set(True)
+    p.save()
+    ui.pump(0.4)
+    assert int(box.cget("to")) == 30, "several: the deepest of them"
+    p.source_pick("deezer_radio")
+    ui.pump(0.4)
+    p = ui.settings._button_page
+    assert words(p) == ["Limit To", "tracks from the seed artist's radio, at most", "by one artist"], words(p)
+    assert int(p.seed_boxes["current"]["SIMILAR_ARTIST_TRACK_COUNT"].cget("to")) == 50
+    assert "SIMILAR_ARTIST_LIMIT" not in p.seed_boxes["current"], "no artists to count"
+    assert words(p, "pn") == ["Limit To", "tracks, sample", "artists from Playing Now, at most", "by one artist"], words(p, "pn")
+    assert not [h for h in getattr(p, "hit_lines", []) if h["row"].winfo_exists()], "nothing for Adaptive Selections to colour"
+    notes = [w.cget("text") for w in p.adaptive_tick.master.winfo_children() if w.winfo_class() == "Label"]
+    assert "It runs the numbers in this colour above." not in notes, "so it doesn't say it colours them"
+    assert buttons.standard("artists")["settings"]["SIMILAR_ARTIST_LIMIT"] == "20", "kept for when another source is picked"
     assert not ui.errors, ui.errors[0]

@@ -1004,6 +1004,28 @@ SIMPLE_TEMPO_HELP = N_("Uses your files' BPM tags to pick, where there's a choic
                        "track's tempo. Half and double time count as a match. Nothing is left out. JRiver can fill "
                        "BPM tags in for the whole library: Tools > Library Tools > Analyze Audio.")
 TARGET_HELP = N_('This is the target number of tracks. The playlist may come out shorter, depending on how many matches are in your library. If your playlists are often too short, tick Drift to fill them out.')
+# How many artists a source's list is worth asking for (Ben, 1 Dec 2026, 20:31): Deezer's related artists stop
+# at twenty; ListenBrainz's list is only good near the top. Any other source, or several, up to fifty.
+ARTIST_CAPS = {"deezer": 20, "listenbrainz": 30}
+RADIO_LINE_HELP = N_("Deezer Radio gives songs, not artists: about a hundred each time the seed artist's radio is "
+                     "asked, different every time. 24bit7 asks two to four times, as many as it needs, and picks from "
+                     "the songs you own, the ones named most often the most likely. At most: includes the seed artist.")
+RADIO_PN_HELP = N_("The Play tab's Seed set to Playing Now: a few artists are picked at random from the whole list and "
+                   "each one's radio is asked in turn, so the songs take turns between them. Tracks already in Playing "
+                   "Now are left out. Standard playlist only.")
+
+
+def source_codes(value):
+    """A saved list of sources, "deezer,listenbrainz", as its codes."""
+    return [c.strip().lower() for c in str(value or "").split(",") if c.strip()]
+
+
+def artist_cap(codes):
+    """The most artists worth asking these sources for: the deepest of them (fifty when none says otherwise)."""
+    caps = [ARTIST_CAPS.get(c, 50) for c in codes if c != engine.DEEZER_RADIO]
+    return max(caps) if caps else 50
+
+
 VARIETY_HELP = N_("Yes: gathers up to twice the matches it needs and picks from them at random, the closest the most "
                   "likely, so the same seed gives a different playlist each run.\nNo: takes the closest matches in order "
                   "and stops at the number of tracks, so the same seed gives the same playlist.")
@@ -2729,6 +2751,9 @@ class SettingsTab(tk.Frame):
             info = getattr(p, "source_info", None)
             if info is not None and info.winfo_exists():
                 info.grid_remove() if blank() else info.grid()
+            shape = getattr(p, "source_shape", None)   # Playlist Selection follows the source (B6, 2 Dec 2026)
+            if shape is not None:
+                shape(chosen())
 
         def pick(code):
             if code == SEVERAL:
@@ -2755,6 +2780,41 @@ class SettingsTab(tk.Frame):
         p.source_refresh = refresh
         self._source_info_link(p, box, r, kind, lambda: one() or SEVERAL)
         refresh()
+
+    def _source_shape(self, p, radio):
+        """
+        Playlist Selection follows an Artist Matching source's shape (B6, 2 Dec 2026). Deezer Radio alone has a
+        sentence of its own, so a change to or from it draws the page again; any other change moves the artists
+        boxes' caps (Deezer twenty, ListenBrainz thirty), bringing a number over the cap down to it.
+        """
+        caps = [(name, key, hi) for name in ("current", "pn", "review_current", "review_pn")
+                for key, hi in (("SIMILAR_ARTIST_LIMIT", 50), ("PN_ARTISTS_PER_SAMPLE", 20))]
+        pending = {"id": None}
+
+        def again():
+            pending["id"] = None
+            if not p.loading and p.pick_sb.winfo_exists():   # the page is still up
+                self._button_fill_page()
+
+        def shape(codes):
+            if (codes == [engine.DEEZER_RADIO]) != radio:
+                if pending["id"] is None:
+                    pending["id"] = self.after_idle(again)
+                return
+            cap = artist_cap(codes)
+            for name, key, hi in caps:
+                sb = p.seed_boxes.get(name, {}).get(key)
+                if sb is None or not sb.winfo_exists():
+                    continue
+                most = min(hi, cap)
+                sb.config(to=most)
+                try:
+                    if int(sb.get()) > most:
+                        sb.setvar(str(sb.cget("textvariable")), str(most))
+                except ValueError:
+                    pass
+        p.source_shape = shape
+        shape(source_codes(p.env.get("SIMILAR_SOURCES", "")))
 
     def _source_info_link(self, p, box, r, kind, which):
         """Source Info, at the right of a source's Source row, under Remove This Source (Ben, 1 Dec 2026)."""
@@ -5508,7 +5568,8 @@ class SettingsTab(tk.Frame):
                             b.config(fg=seed_fg if on else PALETTE["text"])
                     if on:
                         shown.set(labels["both" if var.get() == "both" else "down"])
-                    note.config(text=t("It runs the numbers in this colour above.") if on else "")
+                    live = [b for b in boxes if b is not None and b.winfo_exists()]   # none on a Deezer Radio page
+                    note.config(text=t("It runs the numbers in this colour above.") if on and live else "")
                 var.trace_add("write", colour)
                 colour()
                 host.pack(anchor="w")
@@ -6100,28 +6161,47 @@ class SettingsTab(tk.Frame):
         # --- Similar Artists ---
         if kind == "artists":
             begin("artists", t("Playlist Selection"), tour.note_for("Playlist Selection"))
-            current = [("tick", "SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"), ("SIMILAR_ARTIST_TRACK_COUNT", "30", 5, 100),
-                       t("tracks, from"), ("SIMILAR_ARTIST_LIMIT", "20", 1, 50), t("artists, pick"),
-                       ("TRACKS_PER_ARTIST_PICK", "3", 1, 20), t("of each artist's top"), ("TRACKS_PER_ARTIST_POOL", "5", 1, 20),
-                       t("tracks")]
-            pn = [("tick", "PN_SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"), ("PN_SIMILAR_ARTIST_TRACK_COUNT", "30", 5, 100),
-                  t("tracks, sample"), ("PN_SAMPLE_ARTISTS", "5", 1, 20), t("artists from Playing Now, take"),
-                  ("PN_ARTISTS_PER_SAMPLE", "4", 1, 20), t("similar artists each, pick"), ("PN_TRACKS_PER_ARTIST_PICK", "3", 1, 20),
-                  t("of each artist's top"), ("PN_TRACKS_PER_ARTIST_POOL", "5", 1, 20), t("tracks")]
+            codes = source_codes(p.env.get("SIMILAR_SOURCES", ""))
+            radio = fhost is not None and codes == [engine.DEEZER_RADIO]
+            cap = artist_cap(codes)
+            if radio:
+                # Deezer Radio alone (B6, 2 Dec 2026): it gives songs, not artists, so its sentence is a number of
+                # tracks and at most so many by one artist; the build's own keys, so nothing moves when it's changed
+                current = [("tick", "SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"),
+                           ("SIMILAR_ARTIST_TRACK_COUNT", "30", 5, engine.DEEZER_RADIO_MOST),
+                           t("tracks from the seed artist's radio, at most"), ("TRACKS_PER_ARTIST_PICK", "3", 1, 20),
+                           t("by one artist")]
+                pn = [("tick", "PN_SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"),
+                      ("PN_SIMILAR_ARTIST_TRACK_COUNT", "30", 5, engine.DEEZER_RADIO_MOST), t("tracks, sample"),
+                      ("PN_SAMPLE_ARTISTS", "5", 1, 20), t("artists from Playing Now, at most"),
+                      ("PN_TRACKS_PER_ARTIST_PICK", "3", 1, 20), t("by one artist")]
+            else:
+                current = [("tick", "SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"), ("SIMILAR_ARTIST_TRACK_COUNT", "30", 5, 100),
+                           t("tracks, from"), ("SIMILAR_ARTIST_LIMIT", "20", 1, cap), t("artists, pick"),
+                           ("TRACKS_PER_ARTIST_PICK", "3", 1, 20), t("of each artist's top"), ("TRACKS_PER_ARTIST_POOL", "5", 1, 20),
+                           t("tracks")]
+                pn = [("tick", "PN_SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"), ("PN_SIMILAR_ARTIST_TRACK_COUNT", "30", 5, 100),
+                      t("tracks, sample"), ("PN_SAMPLE_ARTISTS", "5", 1, 20), t("artists from Playing Now, take"),
+                      ("PN_ARTISTS_PER_SAMPLE", "4", 1, min(20, cap)), t("similar artists each, pick"),
+                      ("PN_TRACKS_PER_ARTIST_PICK", "3", 1, 20), t("of each artist's top"), ("PN_TRACKS_PER_ARTIST_POOL", "5", 1, 20),
+                      t("tracks")]
             p.seed_boxes["current"] = seed_line(t("When Seed is Current Track"), PALETTE["text"], current, pady=(0, 0),
-                                                note=t(LIMIT_HELP) + "\n\n" + t("Top tracks come from your Top-track sources (Last.fm, "
+                                                note=t(RADIO_LINE_HELP) if radio else
+                                                t(LIMIT_HELP) + "\n\n" + t("Top tracks come from your Top-track sources (Last.fm, "
                                                 "Deezer and so on), for the seed artist and each similar artist. Picking fewer than the "
                                                 "top (say 3 of 5) means the same seed gives a different playlist each run, as the pick "
                                                 "is random. An artist only counts once it gives a track from your library; one that "
                                                 "doesn't is skipped and the next one down the sources' lists is read instead."))
             p.pick_sb = p.seed_boxes["current"]["TRACKS_PER_ARTIST_PICK"]
-            p.vars["TRACKS_PER_ARTIST_POOL"].trace_add("write", lambda *a: sync_pick_limit(p))
+            if not radio:
+                p.vars["TRACKS_PER_ARTIST_POOL"].trace_add("write", lambda *a: sync_pick_limit(p))
             if p.columns:
                 p.seed_boxes["pn"] = seed_line(t("When Seed is Playing Now"), seed_fg, pn, store="env",
-                                               note=t("The Play tab's Seed set to Playing Now: a few artists are picked at "
-                                                      "random from the whole list, and each in turn brings its own share of "
-                                                      "similar artists, so the results are usually broader than Current "
-                                                      "Track. Tracks already in Playing Now are left out. Standard playlist only."))
+                                               note=t(RADIO_PN_HELP) if radio else
+                                               t("The Play tab's Seed set to Playing Now: a few artists are picked at "
+                                                 "random from the whole list, and each in turn brings its own share of "
+                                                 "similar artists, so the results are usually broader than Current "
+                                                 "Track. Tracks already in Playing Now are left out. Standard playlist only."))
             adaptive()
             recent("artists")
             tempo("artists")
@@ -6133,6 +6213,8 @@ class SettingsTab(tk.Frame):
             hidden("artists")
             fallback("artists")
             run_after("artists")
+            if fhost is not None:   # once Review Mode's lines are built too, so their caps follow
+                self._source_shape(p, radio)
 
         # --- Radio: each round's pick, Skip played, Deep Cuts; the rest built out of sight so the values stay whole
         if kind == buttons.RADIO:
