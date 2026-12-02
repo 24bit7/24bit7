@@ -2,8 +2,8 @@
 Albums on the Playlists & Albums tab (Ben, 12 Nov 2026). An album plays in order unless Play's arrow says
 otherwise; Embellish offers the amounts, the album taken as a playlist of its tracks, and With Their Hits (the
 album and the artist's widely played songs from their other albums, shuffled, the first track first) and And
-Their Hits (the album in order, then those songs, biggest first). A hit is as Use Adaptive Selections counts
-it: a fifth of the Last.fm plays of the artist's biggest. A song on the album never comes back as a hit.
+Their Hits (the album in order, then those songs, biggest first). A hit is as Select From Hits counts
+it: three tenths of the ListenBrainz listens of the artist's biggest. A song on the album never comes back as a hit.
 Embellish with one artist (an album, or a one-artist playlist, which used to say there was nothing to agree on)
 builds its circle from the artist and two of the five artists most like them, picked at random. Play has no
 Non-stop of its own: More Options' switch turns it on (before, Play followed Artist Matching's Non-stop).
@@ -38,7 +38,7 @@ def test_and_their_hits_plays_the_album_in_order_then_the_hits_biggest_first(app
     embellish.embellish(album, None, "and_hits", r)
     z = app.jriver.zone("Speakers").playlist
     assert r.has("Embellish: Abbey Road by The Beatles, 7 tracks, And Their Hits."), r.text()
-    assert r.has("The Beatles has 5 widely played songs on Last.fm: 2 on this album, 3 you own from other albums."), r.text()
+    assert r.has("The Beatles has 5 widely played songs on ListenBrainz: 2 on this album, 3 you own from other albums."), r.text()
     assert r.has("Added 3 of their hits after the album, biggest first."), r.text()
     assert z[:7] == album["keys"], "the album first, in its order"
     assert [title(k) for k in z[7:]] == ["Yesterday", "Help!", "Eleanor Rigby"], r.text()
@@ -67,13 +67,28 @@ def test_a_hit_on_the_album_never_comes_back_even_as_another_copy(app):
     assert names.count("Come Together") == 1 and names.count("Here Comes The Sun") == 1, names
 
 
-def test_no_counts_from_last_fm_and_the_album_plays_as_it_is(app):
+def test_no_counts_from_listenbrainz_and_the_album_plays_as_it_is(app):
     import embellish
     album = abbey_road(app)
-    app.web.down.add("lastfm")
+    app.web.down.add("listenbrainz")
     r = app.Lines()
     embellish.embellish(album, None, "with_hits", r)
-    assert r.has("Last.fm has no play counts for The Beatles, so their hits can't be told from the rest: "
+    assert r.has("ListenBrainz has no play counts for The Beatles, so their hits can't be told from the rest: "
+                 "Abbey Road by The Beatles plays as it is."), r.text()
+    assert app.jriver.zone("Speakers").playlist == album["keys"]
+
+
+def test_without_the_listenbrainz_token_it_says_what_it_needs(app):
+    """Guard (sprint item 6): the hits are counted on ListenBrainz, so without its token the album plays as it is
+    and says why, rather than blaming the artist's counts."""
+    import embellish
+    album = abbey_road(app)
+    beatles_hits(app)
+    app.set_env(LISTENBRAINZ_TOKEN="")
+    app.engine.load_settings()
+    r = app.Lines()
+    embellish.embellish(album, None, "with_hits", r)
+    assert r.has("Their hits are counted by ListenBrainz, which needs its token (Settings > Keys): "
                  "Abbey Road by The Beatles plays as it is."), r.text()
     assert app.jriver.zone("Speakers").playlist == album["keys"]
 

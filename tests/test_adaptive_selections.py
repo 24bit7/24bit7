@@ -5,6 +5,9 @@ a song with at least a fifth of the plays of the artist's biggest, and the pool 
 number of hits, so a one-hit wonder gives its hit and not the rest. It only ever cuts down. Last.fm's counts
 size it whichever sources give the titles; with no counts, or the tick off, picking is as it was.
 Measured on 157 of Ben's artists the same day: 4 Non Blondes one hit, Massive Attack ten, Radiohead thirty.
+Since December 2026 (sprint item 6, Last.fm's API needing Pro) the counts are ListenBrainz's listens, which need
+its free token, and a hit has three tenths of the biggest's (measured 1 Dec 2026 on 193 artists: the same median
+count of hits as Last.fm's fifth). Without the token it's greyed on the page and a build says so once.
 """
 
 SEED = ("The Beatles", "Here Comes The Sun")
@@ -77,29 +80,58 @@ def test_unticked_it_picks_as_before(app):
     assert len(by(app, sent, name)) >= 2, "three picked from five, one of the five not owned"
 
 
-def test_with_last_fm_silent_nothing_is_cut(app):
+def test_with_listenbrainz_silent_nothing_is_cut(app):
     import library
     library.load()
     name, titles = owned_artist(app)
     app.web.plays[name] = [10000] + [300] * (len(titles) - 1)
     app.set_env(TOP_TRACK_SOURCES="deezer")   # the titles from Deezer, as the shipped settings have them
-    app.web.down.add("lastfm")
+    app.web.down.add("listenbrainz")
     r, sent = build(app, TOP_TRACK_SOURCES="deezer", SIMILAR_SOURCES="deezer", SIMILAR_MIN_AGREEMENT="1")
     assert not r.has("Select From Hits:"), r.text()
-    assert r.has(f"No play counts from Last.fm for {name}, so its top tracks are used instead."), \
+    assert r.has(f"No play counts from ListenBrainz for {name}, so its top tracks are used instead."), \
         "said, so the hits weren't left out without a word (25 Nov 2026)"
-    assert not r.has("Problem: Last.fm didn't answer for"), "a second opinion, not a problem"
+    assert not r.has("Problem: ListenBrainz didn't answer for"), "a second opinion, not a problem"
     assert len(by(app, sent, name)) >= 2, r.text()
 
 
-def test_last_fm_sizes_the_cut_when_another_source_gives_the_titles(app):
+def test_listenbrainz_sizes_the_cut_when_another_source_gives_the_titles(app):
+    """Guard (sprint item 6): the counts are ListenBrainz's, so a Last.fm that turns the key away changes nothing."""
     import library
     library.load()
     name, titles = owned_artist(app)
     app.web.plays[name] = [10000] + [300] * (len(titles) - 1)
-    r, sent = build(app, TOP_TRACK_SOURCES="deezer")
+    app.web.lastfm_refuses = 33
+    r, sent = build(app, TOP_TRACK_SOURCES="deezer", SIMILAR_SOURCES="deezer", SIMILAR_MIN_AGREEMENT="1")
     assert r.has(f"Select From Hits: {name} has 1 hit"), r.text()
     assert len(by(app, sent, name)) == 1, r.text()
+    assert not [c for c in app.web.calls if c[0] == "lastfm"], "Last.fm isn't asked for counts"
+
+
+def test_a_hit_has_three_tenths_of_the_biggest(app):
+    """Guard: 2,500 of 10,000 was a hit at Last.fm's fifth; on ListenBrainz's listens it takes three tenths."""
+    import library
+    library.load()
+    name, titles = owned_artist(app)
+    app.web.plays[name] = [10000, 2500] + [300] * (len(titles) - 2)
+    r, sent = build(app)
+    assert r.has(f"Select From Hits: {name} has 1 hit, so just that one."), r.text()
+
+
+def test_without_the_token_it_says_so_once_and_cuts_nothing(app):
+    """Guard: no ListenBrainz token, no counts. One line a build, not one an artist, and the picking is as Off."""
+    import library
+    library.load()
+    name, titles = owned_artist(app)
+    app.web.plays[name] = [10000] + [300] * (len(titles) - 1)
+    r, sent = build(app, LISTENBRAINZ_TOKEN="")
+    text = r.text()
+    assert text.count("Note: Select From Hits needs a ListenBrainz token (Settings > Keys)") == 1, text
+    assert not r.has("Select From Hits:") and not r.has("No play counts"), text
+    assert len(by(app, sent, name)) >= 2, text
+    assert not [c for c in app.web.calls if "top-recordings" in c[1]], "nothing asked without the token"
+    r, _ = build(app, LISTENBRAINZ_TOKEN="")
+    assert r.text().count("needs a ListenBrainz token") == 1, "said again in the next build, once"
 
 
 def test_versions_of_a_song_count_once():

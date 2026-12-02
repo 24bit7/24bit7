@@ -33,7 +33,7 @@ Albums too (Ben, 12 Nov 2026): the tab is Playlists & Albums, and Play & Embelli
 plays in order unless Play's arrow says otherwise (remembered apart from a playlist's), and Embellish offers
 the amounts, the album taken as a playlist of its tracks, plus With Their Hits (the album and the artist's
 widely played songs from their other albums, shuffled, its first track first) and And Their Hits (the album
-in order, then those songs, biggest first). A hit is as Most Played counts it, by Last.fm's plays.
+in order, then those songs, biggest first). A hit is as Select From Hits counts it, by ListenBrainz's listens.
 A playlist or album by one artist builds its circle from that artist and two picked at random from the five
 most like them. Play has no Non-stop of its own: More Options' switch turns it on.
 """
@@ -775,7 +775,7 @@ def _hits_plan(how, report):
 def their_hits(artist, keys, report, session_id=None):
     """
     The artist's widely played songs you own that aren't on the album, biggest first, at most HITS_MOST, as
-    keys; [] (having said why) when there are none, and None when Last.fm has no counts for the artist. A song
+    keys; [] (having said why) when there are none, and None when ListenBrainz has no counts for the artist. A song
     on the album is left out by its title, so a best-of's copy of one of the album's songs doesn't come back.
     """
     import library
@@ -795,15 +795,15 @@ def their_hits(artist, keys, report, session_id=None):
         report("    " + t("{found_label}: {track_name}", track_name=title,
                           found_label=t("In library") if key else t("Not in library")))
         if session_id is not None:
-            engine.session_log(session_id, artist, title, ["Last.fm"], found=bool(key))   # hit_titles' counts
+            engine.session_log(session_id, artist, title, ["ListenBrainz"], found=bool(key))   # hit_titles' counts
         if not key:
             missing += 1
         elif str(key) not in have and str(key) not in out:
             out.append(str(key))
-    report("  " + tn("{artist} has {count} widely played song on Last.fm: {on} on this album, {added} you own from "
-                     "other albums.",
-                     "{artist} has {count} widely played songs on Last.fm: {on} on this album, {added} you own from "
-                     "other albums.", len(titles), artist=artist, on=on, added=len(out)))
+    report("  " + tn("{artist} has {count} widely played song on ListenBrainz: {on} on this album, {added} you own "
+                     "from other albums.",
+                     "{artist} has {count} widely played songs on ListenBrainz: {on} on this album, {added} you own "
+                     "from other albums.", len(titles), artist=artist, on=on, added=len(out)))
     return out
 
 
@@ -821,8 +821,12 @@ def hits(album, how, report):
     fast = engine.FastStart(None, report, enabled=True)
     fast.play(keys[0])
     new = their_hits(artist, keys, report, session_id=session_id)
-    if new is None:
-        report("  " + t("Last.fm has no play counts for {artist}, so their hits can't be told from the rest: "
+    if new is None and not engine.LISTENBRAINZ_TOKEN:
+        report("  " + t("Their hits are counted by ListenBrainz, which needs its token (Settings > Keys): "
+                        "{name} plays as it is.", name=name))
+        new = []
+    elif new is None:
+        report("  " + t("ListenBrainz has no play counts for {artist}, so their hits can't be told from the rest: "
                         "{name} plays as it is.", artist=artist, name=name))
         new = []
     elif not new:

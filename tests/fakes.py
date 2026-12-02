@@ -411,7 +411,7 @@ class FakeWeb:
         self.latest_release = None      # GitHub's latest release, e.g. {"tag_name": "v9.9.9", "html_url": ...}
         self.releases = None            # GitHub's whole list of releases; None: just latest_release, if any
         self.unknown = set()            # artist names every service treats as unknown (joint credits)
-        self.plays = {}                 # artist -> Last.fm play counts for its top tracks, in order (else even)
+        self.plays = {}                 # artist -> Last.fm plays and ListenBrainz listens for its top tracks, in order (else even)
         self.acr_miss = set()           # (artist, title) ListenBrainz's own lookup can't find
         self.discography = {}           # artist -> [(album, release date, record type, [track titles])] on Deezer
         self.lastfm_refuses = None      # Last.fm's error code for every call: 33 (Pro Required), 10 (Invalid API key)
@@ -565,8 +565,12 @@ class FakeWeb:
                 names = [] if empty else self.similar_artists(mbid[5:])
                 return Resp(data=[{"data": [{"name": n} for n in names]}])
             if path.startswith("/1/popularity/top-recordings-for-artist/"):
-                name = path.rsplit("/", 1)[1][5:]
-                return Resp(data=[] if empty else [{"recording_name": t} for t in self.top_tracks(name)])
+                name = path.rsplit("/", 1)[1][5:]   # the mbid is the name in lower case
+                name = next((a for a in self.artists + self.lib_artists if a.lower() == name), name)
+                names = [] if empty else self.top_tracks(name)
+                plays = self.plays.get(name) or [1000 - i for i in range(len(names))]
+                return Resp(data=[{"recording_name": t, "total_listen_count": plays[i] if i < len(plays) else 1}
+                                  for i, t in enumerate(names)])
             if path == "/acr-lookup/json":
                 a, t = params.get("artist_credit_name", ""), params.get("recording_name", "")
                 miss = empty or (a, t) in self.acr_miss or a in self.unknown

@@ -2089,10 +2089,11 @@ def ask_name(parent, title, prompt, initial=""):
 # --- Select From Hits (Ben, 25 Nov 2026; a tick called Most Played until then) ----------------------------------
 
 HITS_LABELS = {"off": N_("Select From Hits: Off"), "down": N_("Select From Hits ↓"), "both": N_("Select From Hits ↕")}
-HITS_NOTE = N_("Picks at random from the artist's hits, so each build is different. A hit has at least a fifth of "
-               "the plays of the artist's biggest song on Last.fm, so the Beatles have dozens and a one-hit wonder "
-               "has one. ↓ gives fewer songs when an artist has fewer hits. ↕ also gives up to half as many again "
-               "when they have plenty.")
+HITS_NOTE = N_("Picks at random from the artist's hits, so each build is different. A hit has at least three "
+               "tenths of the listens of the artist's biggest song on ListenBrainz, so the Beatles have dozens and a "
+               "one-hit wonder has one. ↓ gives fewer songs when an artist has fewer hits. ↕ also gives up to half "
+               "as many again when they have plenty.")
+HITS_NEEDS = N_("Needs a ListenBrainz token, which counts the hits. It's free: Settings > Keys.")
 
 
 def hits_button(parent, variable, command=None):

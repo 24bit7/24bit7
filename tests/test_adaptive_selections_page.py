@@ -52,6 +52,42 @@ def test_radio_has_it_too(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
+def test_greyed_without_the_listenbrainz_token_saying_why(app, ui):
+    """
+    Guard (sprint item 6, Ben, 1 Dec 2026: "Grey Select From Hits without a token, yes"): the hits are counted on
+    ListenBrainz, so with no token the row's drop-down is greyed and says what it needs in amber, + Add Filter
+    offers it greyed, and Radio's click-through is greyed with the same note. A token typed in brings it back.
+    """
+    import buttons
+    import tabs
+    from i18n import t
+    s = ui.settings
+    s.vars["LISTENBRAINZ_TOKEN"].set("")
+    pick_button(ui, "Similar Artists")
+    ui.pump(0.4)
+    s._refresh_key_marks()   # as a change on the Keys tab does
+    ui.pump(0.2)
+    p = s._button_page
+    assert str(p.adaptive_tick.cget("state")) == "disabled"
+    note = [w for w in p.adaptive_tick.master.winfo_children() if isinstance(w, __import__("tkinter").Label)][-1]
+    assert note.cget("text") == t(tabs.HITS_NEEDS)
+    s.vars["LISTENBRAINZ_TOKEN"].set("a-token")
+    s._refresh_key_marks()
+    ui.pump(0.2)
+    assert str(p.adaptive_tick.cget("state")) == "readonly" and note.cget("text") != t(tabs.HITS_NEEDS)
+    s.vars["LISTENBRAINZ_TOKEN"].set("")
+    pick_button(ui, "Artist's Top Tracks")
+    ui.pump(0.4)
+    item = next(i for i in s._filter_items() if i[0] == "hits")
+    assert item[3] == "off" and item[2] == t(tabs.HITS_NEEDS), item
+    radio, _page = buttons.add_from_choice(("template", "radio"))
+    pick_button(ui, radio["name"])
+    ui.pump(0.4)
+    tick = s._button_page.adaptive_tick
+    assert str(tick.cget("state")) == "disabled" and tick._tooltip.text == t(tabs.HITS_NEEDS)
+    assert not ui.errors, ui.errors[0]
+
+
 def test_artists_top_tracks_has_it_off(app, ui):
     """On Artist's Top Tracks (Ben, 23 Nov 2026): off by default, so Top 15 still means fifteen; saved."""
     import tabs

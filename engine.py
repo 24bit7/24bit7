@@ -412,8 +412,9 @@ def hits_cap(pick, mode):
     """How many an artist with plenty of hits gives: the pick, or with both half as many again, rounded up (5
     gives 8; Ben, 25 Nov 2026)."""
     return -(-pick * 3 // 2) if mode == "both" else pick
-HIT_SHARE = 0.2        # a hit: a song with at least this share of the plays of the artist's biggest, on Last.fm
-HIT_DEPTH = 50         # how many of an artist's Last.fm top songs are read to count them
+HIT_SHARE = 0.3        # a hit: a song with at least this share of the listens of the artist's biggest, on ListenBrainz
+HIT_DEPTH = 50         # how many of an artist's ListenBrainz top songs are read to count them
+HITS_NO_TOKEN_SAID = False   # this build: Select From Hits has said it needs the ListenBrainz token
 PLAYED_GROUPS = ("artists", "tracks", "top", "vibe")
 DEEP_CUT_GROUPS = ("artists", "tracks", "vibe")   # Top Tracks has no Deep Cuts: it's one artist's list
 DEEP_CUT_MODES = ("off", "spaced", "shuffled")   # Similar Artists, Similar Tracks, Artist's Top Tracks, Vibe
@@ -1635,6 +1636,7 @@ def session_start(mode, seed_info, sources="", carry=None):
         _CARRIED[sid] = (row[0] or 0, row[1])   # its count so far, and the last row before this build
         SOURCE_TROUBLE.clear()
         globals()["LASTFM_REFUSED"] = None   # Last.fm is asked again once a build
+        globals()["HITS_NO_TOKEN_SAID"] = False
     else:
         sid = session_open(mode, seed_info, sources)
     _SESSION_STARTED[sid] = time.time()
@@ -1708,6 +1710,7 @@ def session_open(mode, seed_info, sources=""):
     JOB_SESSIONS.append(cur.lastrowid)
     SOURCE_TROUBLE.clear()
     globals()["LASTFM_REFUSED"] = None   # Last.fm is asked again once a build
+    globals()["HITS_NO_TOKEN_SAID"] = False
     return cur.lastrowid
 
 
@@ -3326,19 +3329,26 @@ def listenbrainz_similar(artist_name, limit=20, algorithm=None):
         return []
 
 
-def listenbrainz_top_tracks(artist_name, limit=10):
-    mbid = musicbrainz_artist_id(artist_name)
-    if not mbid:
-        return []
+def listenbrainz_top_tracks_with_counts(artist_name, quiet=False):
+    """
+    Returns [(track name, listens)] most listened first, from ListenBrainz's top recordings for the artist (every
+    listener's listens, total_listen_count). Needs the free user token: without it ListenBrainz answers some
+    artists and refuses most (1 Dec 2026: Radiohead yes, Spin Doctors, Einaudi and Nonpoint 401). quiet: a failure
+    goes to the debug log only (Select From Hits asks for every artist, beside the playlist's own sources).
+    """
     if not LISTENBRAINZ_TOKEN:
         debug("ListenBrainz: no user token, so no top tracks")
+        return []
+    mbid = musicbrainz_artist_id(artist_name)
+    if not mbid:
         return []
     try:
         r = requests.get(f"https://api.listenbrainz.org/1/popularity/top-recordings-for-artist/{mbid}",
                          headers={"User-Agent": USER_AGENT,
                                   "Authorization": f"Token {LISTENBRAINZ_TOKEN}"})
         if r.status_code != 200:
-            print("  " + t("Problem: ListenBrainz answered {status_code} for top tracks.", status_code=r.status_code))
+            if not quiet:
+                print("  " + t("Problem: ListenBrainz answered {status_code} for top tracks.", status_code=r.status_code))
             debug(f"ListenBrainz reply: {r.text[:200]}")
             return []
         try:
@@ -3349,14 +3359,22 @@ def listenbrainz_top_tracks(artist_name, limit=10):
             return []
         if isinstance(data, dict):
             data = data.get("payload") or data.get("recordings") or []
-        names = [tval.get("recording_name") or tval.get("name") for tval in data]
-        names = [normalise_punctuation(n) for n in names if n]
-        if not names and data:
+        rows = [((tval.get("recording_name") or tval.get("name")), int(tval.get("total_listen_count") or 0))
+                for tval in data]
+        rows = [(normalise_punctuation(n), c) for n, c in rows if n]
+        if not rows and data:
             debug(f"ListenBrainz: unrecognised top tracks reply, first item: {data[0]}")
-        return names[:limit]
+        return rows
     except Exception as e:
+        if quiet:
+            debug(f"ListenBrainz counts for {artist_name}: no answer ({e})")
+            return []
         no_answer("ListenBrainz", "  " + t("Problem: ListenBrainz didn't answer for {artist_name}'s top tracks ({e}).", artist_name=artist_name, e=e))
         return []
+
+
+def listenbrainz_top_tracks(artist_name, limit=10):
+    return [name for name, _ in listenbrainz_top_tracks_with_counts(artist_name)][:limit]
 
 
 # --- AI (Anthropic API, LLM knowledge of music) ----------------------------
@@ -5290,14 +5308,19 @@ def find_jriver_key_by_track(artist_name, track_name):
 def hit_titles(artist):
     """
     The artist's widely played songs, biggest first, as clean names: those with at least HIT_SHARE of the
-    Last.fm plays of their biggest (12 Nov 2026, measured on 157 of Ben's artists: 4 Non Blondes, Los Del Rio and
-    Spin Doctors have one; Massive Attack ten; Radiohead thirty). Versions of a song (a remaster, a live take
-    named in brackets) count once, at their best. None when Last.fm has no counts for the artist: then nothing
-    is cut. Kept with the other cached answers, so an artist costs one call a cache period. Returns the titles
-    as Last.fm names them (the best-played version's name).
+    listens of their biggest. On Last.fm's plays until December 2026 (12 Nov 2026, measured on 157 of Ben's
+    artists: 4 Non Blondes, Los Del Rio and Spin Doctors have one; Massive Attack ten; Radiohead thirty); on
+    ListenBrainz's listens since (sprint item 6, measured 1 Dec 2026 on 193 artists: a share of 0.3 there gives
+    the same median count of hits as Last.fm's 0.2). Versions of a song (a remaster, a live take named in
+    brackets) count once, at their best. None when there are no counts for the artist (or no ListenBrainz token):
+    then nothing is cut. Kept with the other cached answers, so an artist costs one call a cache period.
+    Returns the titles as ListenBrainz names them (the best-played version's name).
     """
-    rows = cached_call("Last.fm", "hits", artist_key(artist),
-                       lambda: [[name, plays] for name, plays in lastfm_top_tracks_with_counts(artist, HIT_DEPTH, quiet=True)])
+    if not LISTENBRAINZ_TOKEN:
+        return None
+    rows = cached_call("ListenBrainz", "hits", artist_key(artist),
+                       lambda: [[name, plays] for name, plays
+                                in listenbrainz_top_tracks_with_counts(artist, quiet=True)[:HIT_DEPTH]])
     best = {}
     for name, plays in rows or []:
         k = clean_name(name)
@@ -5321,12 +5344,19 @@ def select_from_hits(artist, names, pick, report, exclude_track=None, indent="  
     no counts from Last.fm, leaves the sources' names as they are (no counts is said, so the hits weren't used
     without a word). Returns (pool, pick, used): the pool shuffled unless shuffle is False (then biggest first).
     """
+    global HITS_NO_TOKEN_SAID
     mode = hits_mode(ADAPTIVE_PICK if mode is None else mode)
     if mode == "off" or not names:
         return names, pick, False
+    if not LISTENBRAINZ_TOKEN:   # greyed on the page; a playlist saved with it on says so once a build
+        if not HITS_NO_TOKEN_SAID:
+            HITS_NO_TOKEN_SAID = True
+            report("  " + t("Note: Select From Hits needs a ListenBrainz token (Settings > Keys), "
+                            "so each artist's top tracks were used."))
+        return names, pick, False
     hits = hit_titles(artist)
     if not hits:
-        report(indent + t("No play counts from Last.fm for {artist}, so its top tracks are used instead.",
+        report(indent + t("No play counts from ListenBrainz for {artist}, so its top tracks are used instead.",
                           artist=artist))
         return names, pick, False
     if exclude_track:

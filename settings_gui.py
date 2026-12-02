@@ -1654,8 +1654,21 @@ class SettingsTab(tk.Frame):
                           for k in ("TIDAL_CLIENT_ID", "TIDAL_CLIENT_SECRET"))
         return missing
 
+    def _hits_missing(self):
+        """Select From Hits can't run: its hits are counted on ListenBrainz, which needs the token (sprint item 6,
+        1 Dec 2026). A token just typed on the Keys tab counts."""
+        var = self.vars.get("LISTENBRAINZ_TOKEN")
+        return not ((var.get() if var is not None else engine.LISTENBRAINZ_TOKEN) or "").strip()
+
+    def _hits_watch(self, refresh):
+        """Runs refresh now and whenever a key changes, until it says its widget has gone (returns False)."""
+        watch = self.__dict__.setdefault("_hits_watchers", [])
+        if refresh() is not False:
+            watch.append(refresh)
+
     def _refresh_key_marks(self):
         """Adds '(no key yet)' after a source whose key field is empty, and clears it once filled."""
+        self._hits_watchers = [w for w in getattr(self, "_hits_watchers", []) if w() is not False]
         self._source_boxes = [b for b in self._source_boxes if b[0].winfo_exists()]   # button pages rebuild theirs
         for box, code, label, purpose in self._source_boxes:
             missing = self._source_missing(code, purpose)
@@ -3099,7 +3112,9 @@ class SettingsTab(tk.Frame):
             skips, total = self._filter_skips(code)
             if code in FILTER_ALWAYS_ELSEWHERE and (code not in host["ui"] or len(skips) >= total):
                 continue   # not offered at all where no source needs it (Ben, 2 Dec 2026)
-            if code not in host["ui"] or len(skips) >= total:
+            if code == "hits" and self._hits_missing():
+                items.append((code, t(FILTER_NAMES[code]), t(tabs.HITS_NEEDS), "off"))
+            elif code not in host["ui"] or len(skips) >= total:
                 items.append((code, t(FILTER_NAMES[code]), t("Not for {names}.", names=engine.and_list(skips)) if skips
                               else t("Not for this playlist's sources."), "off"))
             else:
@@ -4185,8 +4200,8 @@ class SettingsTab(tk.Frame):
                         "played songs from their other albums shuffled through it, and And Their Hits, the album in "
                         "order and then those songs, biggest first. Their rows under Albums say which the arrow "
                         "offers, which the button runs for an album, and Non-stop; with neither ticked, an album "
-                        "runs the amounts' default. A hit is a song with at least a fifth of the Last.fm plays of "
-                        "the artist's biggest, up to ten you own."))
+                        "runs the amounts' default. A hit is a song with at least three tenths of the ListenBrainz "
+                        "listens of the artist's biggest, up to ten you own. Hits need a ListenBrainz token."))
         one = tk.BooleanVar(value=embellish.settings()["all"] == "1")
         lines, loading = {}, [False]   # lines: None (All amounts) or an amount -> its controls and their values
 
@@ -5586,9 +5601,22 @@ class SettingsTab(tk.Frame):
                     if on:
                         shown.set(labels["both" if var.get() == "both" else "down"])
                     live = [b for b in boxes if b is not None and b.winfo_exists()]   # none on a Deezer Radio page
-                    note.config(text=t("It runs the numbers in this colour above.") if on and live else "")
-                var.trace_add("write", colour)
+                    note.config(text=t("It runs the numbers in this colour above.") if on and live else "",
+                                fg=seed_fg)
+
+                def need():
+                    """Greyed without the ListenBrainz token, saying why in amber whatever else the note says."""
+                    if not button.winfo_exists():
+                        return False
+                    missing = self._hits_missing()
+                    button.config(state="disabled" if missing else "readonly")
+                    if missing:
+                        note.config(text=t(tabs.HITS_NEEDS), fg=PALETTE["amber"])
+                    else:
+                        colour()
+                var.trace_add("write", lambda *_a: need())
                 colour()
+                self._hits_watch(need)
                 host.pack(anchor="w")
                 if getattr(mine, "filter_code", None):
                     self._filter_register("hits", lambda: var.get() != "off",
@@ -5608,6 +5636,17 @@ class SettingsTab(tk.Frame):
                 place(host, pady=(8, 0))
             help_mark(host, t(tabs.HITS_NOTE), on=button)
             p.adaptive_tick = button
+
+            def need(button=button):
+                """Greyed without the ListenBrainz token, its hover note saying why."""
+                if not button.winfo_exists():
+                    return False
+                missing = self._hits_missing()
+                button.config(state="disabled" if missing else "normal")
+                tip = getattr(button, "_tooltip", None)
+                if tip is not None:
+                    tip.text = t(tabs.HITS_NEEDS) if missing else t(tabs.HITS_NOTE)
+            self._hits_watch(need)
             if key != "ADAPTIVE_ARTISTS":
                 return
 

@@ -1183,8 +1183,12 @@ class PlayTab(tk.Frame):
         self.stack_heading = tk.Label(fields.master, text=t("Stack Settings").upper(), fg=PALETTE["go"],
                                       font=("Segoe UI", 8, "bold"))
         on, wrap = self.help_on, self.note_wrap
-        for widget, name in ((self.stack_go, "Go"), (count, "# Tracks"), (most, "Select From Hits")):
+        for widget, name in ((self.stack_go, "Go"), (count, "# Tracks")):
             Tooltip(widget, t(PLAY_NOTES[name]), when=on, wrap=wrap)
+        # Select From Hits counts hits on ListenBrainz, which needs its token (sprint item 6, 1 Dec 2026): greyed
+        # without it, and the note saying why shows whatever ? says
+        Tooltip(most, t(PLAY_NOTES["Select From Hits"]), when=lambda: on() and bool(engine.LISTENBRAINZ_TOKEN), wrap=wrap)
+        Tooltip(most, t(tabs.HITS_NEEDS), when=lambda: not engine.LISTENBRAINZ_TOKEN, wrap=wrap)
         self.extra_list_buttons = getattr(self, "extra_list_buttons", []) + [self.stack_go]
         entry = self.search_artist.entry
         entry.bind("<FocusIn>", lambda e: self._artists_pop is None and self._fill_artists(), add="+")
@@ -1203,6 +1207,7 @@ class PlayTab(tk.Frame):
 
     def _sync_stack_row(self):
         """# Tracks, Select From Hits and Go show only while something is stacked, with their heading above."""
+        self.stack_most_tick.config(state="normal" if engine.LISTENBRAINZ_TOKEN else "disabled")
         if self._stack and not self.stack_row.winfo_manager():
             self.stack_row.pack(side="left", padx=(LIST_BOX_GAP, 0))
             self.stack_heading.place(in_=self.stack_row, x=0, y=-2, anchor="sw")
