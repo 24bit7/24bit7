@@ -107,11 +107,27 @@ def genres(seeds):
 
 # --- which sources can be asked ------------------------------------------------------------
 
+def check_lastfm():
+    """
+    Asks Last.fm once whether it takes the key (2 Dec 2026). A refusal says its own Problem line, and Last.fm is
+    then left out of the test rather than scoring nought, which would read as a poor source.
+    """
+    if not engine.LASTFM_KEY:
+        return
+    engine.LASTFM_REFUSED = None
+    try:
+        engine.lastfm({"method": "artist.getsimilar", "artist": "Radiohead", "limit": 1})
+    except Exception as e:
+        engine.debug(f"Source test: Last.fm check ({e})")
+
+
 def sources_to_test(include_ai=False):
     """{section: [(code, name)]} for every source that can be asked now."""
     def usable(code):
         if code == "ai":
             return include_ai and engine.ai_enabled()
+        if code == "lastfm" and engine.LASTFM_REFUSED:
+            return False   # turned the key away (2 Dec 2026): it would score nought, which reads as a poor source
         return engine.source_has_key(code)
     artists = [(c, engine.PROVIDERS[c][0]) for c in engine.PROVIDERS if usable(c)]
     tracks = [(c, engine.TRACK_PROVIDERS[c][0]) for c in engine.TRACK_PROVIDERS if usable(c)]
@@ -234,6 +250,7 @@ def run(quick=False, include_ai=False, progress=None, wait_for_builds=True, stop
     import library
     library.ensure_loaded()
     seeds = load_seeds(quick)
+    check_lastfm()
     testing = sources_to_test(include_ai)
     started = time.time()
     timing = {"asking": 0.0, "matching": 0.0, "waiting": 0.0}

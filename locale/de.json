@@ -2313,5 +2313,12 @@
   "{device}: {phrase}": "{device}: {phrase}",
   "{uses} go back to their Own Settings.": "{uses} nutzen wieder ihre eigenen Einstellungen.",
   "{uses} goes back to its Own Settings.": "{uses} nutzt wieder die eigenen Einstellungen.",
-  "Global Filters": "Globale Filter"
+  "Global Filters": "Globale Filter",
+  "Problem: Last.fm turned the key away: since December 2026 its API answers only keys on a Pro account. Builds carry on without Last.fm.": "Problem: Last.fm hat den Schlüssel abgelehnt: Seit Dezember 2026 antwortet seine API nur noch auf Schlüssel eines Pro-Kontos. Playlists werden ohne Last.fm weiter erstellt.",
+  "Problem: Last.fm turned the key away, as it isn't a valid key. Builds carry on without Last.fm. Settings > Keys": "Problem: Last.fm hat den Schlüssel abgelehnt, weil er nicht gültig ist. Playlists werden ohne Last.fm weiter erstellt. Einstellungen > Schlüssel",
+  "No top tracks for {artist}, as Last.fm turned the key away.": "Keine Top-Titel für {artist}, weil Last.fm den Schlüssel abgelehnt hat.",
+  "Last.fm turned the key away": "Last.fm den Schlüssel abgelehnt hat",
+  "Problem: Last.fm turned your key away in your last build: since December 2026 its API answers only keys on a Pro account.": "Problem: Last.fm hat deinen Schlüssel bei deiner letzten Playlist abgelehnt: Seit Dezember 2026 antwortet seine API nur noch auf Schlüssel eines Pro-Kontos.",
+  "Problem: Last.fm turned your key away in your last build, as it isn't a valid key. Settings > Keys": "Problem: Last.fm hat deinen Schlüssel bei deiner letzten Playlist abgelehnt, weil er nicht gültig ist. Einstellungen > Schlüssel",
+  "Problem: nothing was suggested, as Last.fm turned the key away.": "Problem: Es wurde nichts vorgeschlagen, weil Last.fm den Schlüssel abgelehnt hat."
 }

@@ -673,7 +673,10 @@ def load_settings():
     # Settings > Other > Devices (Ben, 25 Nov 2026): On, the Devices tab shows while a phone answers; Off, never
     # by itself (a phone charging by USB doesn't bring it up), though Save's Copy Tracks To still works
     DEVICES_TAB = (os.getenv("DEVICES_TAB") or "on").strip().lower() != "off"
-    LASTFM_KEY = (os.getenv("LASTFM_API_KEY") or "").strip()   # the user's own (a release carries none since 2 Dec 2026)
+    new_key = (os.getenv("LASTFM_API_KEY") or "").strip()   # the user's own (a release carries none since 2 Dec 2026)
+    if new_key != globals().get("LASTFM_KEY"):
+        globals()["LASTFM_REFUSED"] = None   # a new key is asked at once
+    LASTFM_KEY = new_key
     LISTENBRAINZ_TOKEN = os.getenv("LISTENBRAINZ_TOKEN")
     DISCOGS_TOKEN = os.getenv("DISCOGS_TOKEN")
     TIDAL_CLIENT_ID = (os.getenv("TIDAL_CLIENT_ID") or "").strip()
@@ -1348,6 +1351,18 @@ def db():
                     con.execute("DELETE FROM cache WHERE lower(source)='deezer' AND kind IN "
                                 "('similar', 'top_tracks', 'discography')")
                     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (DEEZER_PAGES_KEY,))
+                if not con.execute("SELECT 1 FROM meta WHERE key='radio_tags_empties_cleared'").fetchone():
+                    # From 1 Dec 2026 Last.fm turned keys away and Radio kept each refusal as "no tags" (2 Dec 2026):
+                    # every empty entry goes once, so those artists are asked again
+                    row = con.execute("SELECT value FROM meta WHERE key='radio_tags'").fetchone()
+                    try:
+                        tags = json.loads(row[0]) if row and row[0] else None
+                    except ValueError:
+                        tags = None
+                    if isinstance(tags, dict):
+                        con.execute("UPDATE meta SET value=? WHERE key='radio_tags'",
+                                    (json.dumps({k: v for k, v in tags.items() if v}),))
+                    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('radio_tags_empties_cleared', '1')")
                 con.commit()
                 _db = con
                 import_legacy_csv()
@@ -1619,6 +1634,7 @@ def session_start(mode, seed_info, sources="", carry=None):
         sid = carry
         _CARRIED[sid] = (row[0] or 0, row[1])   # its count so far, and the last row before this build
         SOURCE_TROUBLE.clear()
+        globals()["LASTFM_REFUSED"] = None   # Last.fm is asked again once a build
     else:
         sid = session_open(mode, seed_info, sources)
     _SESSION_STARTED[sid] = time.time()
@@ -1666,7 +1682,14 @@ def say_failing_sources(report=print):
         failing = failing_sources()
     except Exception:
         return
+    why = lastfm_refused() if LASTFM_KEY else None
+    if why:   # said in its own words, not as trouble answering (2 Dec 2026)
+        report(t("Problem: Last.fm turned your key away in your last build: since December 2026 its API answers "
+                 "only keys on a Pro account.") if why == "pro" else
+               t("Problem: Last.fm turned your key away in your last build, as it isn't a valid key. Settings > Keys"))
     for source in failing:
+        if why and source == "Last.fm":
+            continue
         report(t("Problem: {source} had trouble answering in each of your last three builds. Test My Sources under Settings > Sources checks how it's doing.",
                  source=source))
 
@@ -1684,6 +1707,7 @@ def session_open(mode, seed_info, sources=""):
     db().commit()
     JOB_SESSIONS.append(cur.lastrowid)
     SOURCE_TROUBLE.clear()
+    globals()["LASTFM_REFUSED"] = None   # Last.fm is asked again once a build
     return cur.lastrowid
 
 
@@ -2781,15 +2805,99 @@ def canonicalise_conjunction(artist_name):
 
 
 # --- Last.fm ---------------------------------------------------------------
+# From 1 Dec 2026 Last.fm's API answers only keys on a Pro account (error 33). Every Last.fm call goes through
+# lastfm(), which tells a refusal (33, a bad or suspended key) from an empty answer ("artist not found" and the
+# like): a refusal is said once a build as one Problem line, never cached as nothing, and not asked again until
+# the next build. It's also kept (meta LASTFM_REFUSED_KEY) for the start-up line and Test My Sources, and cleared
+# by the next answer Last.fm gives.
+
+LASTFM_URL = "http://ws.audioscrobbler.com/2.0/"
+LASTFM_REFUSALS = {10: "key", 26: "key", 33: "pro"}   # Invalid API key, Suspended API key, Pro Required
+LASTFM_REFUSED_KEY = "lastfm_refused"
+LASTFM_REFUSED = None   # this build: "pro" or "key" once Last.fm has turned the key away (cleared as a build starts)
+
+
+class LastfmRefused(Exception):
+    """Last.fm turned the key away; the Problem line has been said."""
+
+
+def lastfm_refused_line(why):
+    if why == "pro":
+        return t("Problem: Last.fm turned the key away: since December 2026 its API answers only keys on a Pro "
+                 "account. Builds carry on without Last.fm.")
+    return t("Problem: Last.fm turned the key away, as it isn't a valid key. Builds carry on without Last.fm. "
+             "Settings > Keys")
+
+
+def lastfm_refused():
+    """Why Last.fm last turned the key away ("pro" or "key"), or None, kept between runs."""
+    try:
+        row = db().execute("SELECT value FROM meta WHERE key=?", (LASTFM_REFUSED_KEY,)).fetchone()
+    except Exception:
+        return None
+    return row[0] if row and row[0] else None
+
+
+def _keep_refusal(why):
+    if lastfm_refused() == why:
+        return
+    try:
+        if why:
+            db().execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (LASTFM_REFUSED_KEY, why))
+        else:
+            db().execute("DELETE FROM meta WHERE key=?", (LASTFM_REFUSED_KEY,))
+        db().commit()
+    except Exception as e:
+        debug(f"Last.fm: couldn't keep the refusal ({e})")
+
+
+def lastfm(params, timeout=20):
+    """
+    One Last.fm call: its JSON, {} for an empty answer, or LastfmRefused when the key is turned away (said once a
+    build). Network trouble raises as before, for the caller's "didn't answer" line.
+    """
+    global LASTFM_REFUSED
+    if LASTFM_REFUSED:
+        raise LastfmRefused(LASTFM_REFUSED)
+    r = requests.get(LASTFM_URL, params=dict(params, api_key=LASTFM_KEY, format="json"), timeout=timeout)
+    data = r.json()
+    try:
+        code = int(data.get("error") or 0) if isinstance(data, dict) else 0
+    except (TypeError, ValueError):
+        code = 0
+    if code in LASTFM_REFUSALS:
+        LASTFM_REFUSED = LASTFM_REFUSALS[code]
+        SOURCE_TROUBLE.add("Last.fm")
+        print("  " + lastfm_refused_line(LASTFM_REFUSED))
+        _keep_refusal(LASTFM_REFUSED)
+        raise LastfmRefused(LASTFM_REFUSED)
+    if code:
+        debug(f"Last.fm: error {code} for {params.get('method')} ({data.get('message')})")
+        return {}
+    _keep_refusal(None)
+    return data if isinstance(data, dict) else {}
+
+
+def lastfm_alone(sources):
+    """True when Last.fm turned the key away in this build and was the only source asked."""
+    return bool(LASTFM_REFUSED) and list(sources or []) == ["lastfm"]
+
+
+def nothing_suggested(kind):
+    """A build's "nothing found" line: Last.fm's refusal when that's why, not the library (2 Dec 2026)."""
+    asked = {"artists": SIMILAR_SOURCES, "tracks": SIMILAR_TRACK_SOURCES}.get(kind)
+    if lastfm_alone(asked):
+        return t("Problem: nothing was suggested, as Last.fm turned the key away.")
+    return t("Problem: nothing suggested is {where_found}.", where_found=where_found(True))
+
 
 def lastfm_similar(artist_name, limit=20):
-    url = "http://ws.audioscrobbler.com/2.0/"
-    params = {"method": "artist.getsimilar", "artist": artist_name,
-              "api_key": LASTFM_KEY, "format": "json", "limit": limit}
+    params = {"method": "artist.getsimilar", "artist": artist_name, "limit": limit}
     try:
-        r = requests.get(url, params=params)
-        names = [a['name'] for a in r.json().get('similarartists', {}).get('artist', [])]
+        names = [a['name'] for a in lastfm(params).get('similarartists', {}).get('artist', [])]
         return [canonicalise_conjunction(n) for n in names]
+    except LastfmRefused:
+        return []
     except Exception as e:
         no_answer("Last.fm", "  " + t("Problem: Last.fm didn't answer for similar artists ({e}).", e=e))
         return []
@@ -2798,13 +2906,12 @@ def lastfm_similar(artist_name, limit=20):
 def lastfm_top_tracks_with_counts(artist_name, limit=10, quiet=False):
     """Returns [(track name, playcount)] most popular first. quiet: a failure goes to the debug log only (Use
     Adaptive Selections asks for every artist, as a second opinion beside the playlist's own sources)."""
-    url = "http://ws.audioscrobbler.com/2.0/"
-    params = {"method": "artist.gettoptracks", "artist": artist_name,
-              "api_key": LASTFM_KEY, "format": "json", "limit": limit}
+    params = {"method": "artist.gettoptracks", "artist": artist_name, "limit": limit}
     try:
-        r = requests.get(url, params=params)
         return [(tval['name'], int(tval.get('playcount', 0)))
-                for tval in r.json().get('toptracks', {}).get('track', [])]
+                for tval in lastfm(params).get('toptracks', {}).get('track', [])]
+    except LastfmRefused:
+        return []
     except Exception as e:
         if quiet:
             debug(f"Last.fm counts for {artist_name}: no answer ({e})")
@@ -4955,6 +5062,8 @@ def blended_similar_artists(seed_artist, limit=20, seed_track=None, report=None)
                     labels.append(label)
             elif similar_fn is youtube_similar and not seed_track:
                 pass   # YouTube has already said it needs a track: one line, not two
+            elif similar_fn is lastfm_similar and LASTFM_REFUSED:
+                pass   # Last.fm turned the key away: said once already, not "returned nothing"
             else:
                 why = f" ({AI_LAST_ERROR})" if service_name == "AI" and AI_LAST_ERROR else ""
                 print("  " + t("Note: {service_name} returned no similar artists for {seed}{why}.", service_name=service_name, seed=seed, why=why))
@@ -5268,7 +5377,8 @@ def pick_top_tracks_for_artist(artist, session_id, suggested_by, report=print,
             names.extend(added)
             debug(f"YouTube pick in the pool: {', '.join(added)}")
     if not names:
-        report("    " + t("No top tracks returned for {artist}.", artist=artist))
+        report("    " + (t("No top tracks for {artist}, as Last.fm turned the key away.", artist=artist)
+                         if lastfm_alone(TOP_TRACK_SOURCES) else t("No top tracks returned for {artist}.", artist=artist)))
         return [], 0
     names, pick, _used = select_from_hits(artist, names, pick, report, exclude_track=exclude_track)
     pick -= (STACK_PER or {}).get(artist_key(artist), 0)   # a stack: what the earlier sources gave them counts
@@ -7803,6 +7913,9 @@ def if_all_else_fails(kind, seed_info, report=print, why=N_("nothing suggested i
     global LAST_NO_MATCH, FALLBACK_RAN_FILE, FALLBACK_HANDLED
     check_cancelled()
     FALLBACK_RAN_FILE = FALLBACK_HANDLED = False
+    asked = {"artists": SIMILAR_SOURCES, "tracks": SIMILAR_TRACK_SOURCES, "top": TOP_TRACK_SOURCES}.get(kind)
+    if why == "nothing suggested is in your library" and lastfm_alone(asked):
+        why = N_("Last.fm turned the key away")   # the honest reason, not "nothing is in your library"
     if not fallback_on(kind):
         report(t("I couldn't find a match. Please try another seed. The build was empty because {why}, and If All Else Fails is off for this playlist type (the button's Playlist page).", why=t(why)))
         LAST_NO_MATCH = True
@@ -8200,7 +8313,7 @@ def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, see
         debug("Queue refreshed")
     else:
         played.done()
-        report(t("Problem: nothing suggested is {where_found}.", where_found=where_found(True)))
+        report(nothing_suggested("artists"))
         queued = send_mix_only(fast, seed_info, report)
         if not queued:   # nothing found and no added playlist: If All Else Fails
             queued = if_all_else_fails('artists', seed_info, report)
@@ -8503,7 +8616,7 @@ def create_similar_playlist(report=print, seed_info=None, topup=False, playing_n
         debug("Queue refreshed")
     else:
         played.done()
-        report(t("Problem: nothing suggested is {where_found}.", where_found=where_found(True)))
+        report(nothing_suggested("artists"))
         queued = send_mix_only(fast, seed_info, report)
         if not queued:   # nothing found and no added playlist: If All Else Fails
             queued = if_all_else_fails('artists', seed_info, report)
@@ -8526,10 +8639,11 @@ LABS = "https://labs.api.listenbrainz.org"
 def lastfm_similar_tracks(artist, track, limit=SIMILAR_TRACK_FETCH):
     """Last.fm track.getSimilar: [[artist, title], ...], most similar first."""
     try:
-        r = requests.get("http://ws.audioscrobbler.com/2.0/", timeout=20, params={
-            "method": "track.getsimilar", "artist": artist, "track": track, "autocorrect": 1,
-            "api_key": LASTFM_KEY, "format": "json", "limit": limit})
-        return [[tval["artist"]["name"], tval["name"]] for tval in r.json().get("similartracks", {}).get("track", [])]
+        data = lastfm({"method": "track.getsimilar", "artist": artist, "track": track, "autocorrect": 1,
+                       "limit": limit})
+        return [[tval["artist"]["name"], tval["name"]] for tval in data.get("similartracks", {}).get("track", [])]
+    except LastfmRefused:
+        return []
     except Exception as e:
         no_answer("Last.fm", "  " + t("Problem: Last.fm didn't answer for similar tracks ({e}).", e=e))
         return []
@@ -8901,7 +9015,7 @@ def _similar_tracks_from_playing_now(report, seed_info, rows, figs):
         debug("Queue refreshed")
     else:
         played.done()
-        report(t("Problem: nothing suggested is {where_found}.", where_found=where_found(True)))
+        report(nothing_suggested("tracks"))
         queued = send_mix_only(fast, seed_info, report)
         if not queued:   # nothing found and no added playlist: If All Else Fails
             queued = if_all_else_fails('tracks', seed_info, report)
@@ -9060,7 +9174,7 @@ def create_similar_tracks_playlist(report=print, seed_info=None, playing_now=Fal
         played.done()
         debug("Queue refreshed")
     else:
-        report(t("Problem: nothing suggested is {where_found}.", where_found=where_found(True)))
+        report(nothing_suggested("tracks"))
         queued = send_mix_only(fast, seed_info, report)
         if not queued:   # nothing found and no added playlist: If All Else Fails
             queued = if_all_else_fails('tracks', seed_info, report)

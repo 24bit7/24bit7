@@ -414,6 +414,7 @@ class FakeWeb:
         self.plays = {}                 # artist -> Last.fm play counts for its top tracks, in order (else even)
         self.acr_miss = set()           # (artist, title) ListenBrainz's own lookup can't find
         self.discography = {}           # artist -> [(album, release date, record type, [track titles])] on Deezer
+        self.lastfm_refuses = None      # Last.fm's error code for every call: 33 (Pro Required), 10 (Invalid API key)
         self.namesakes = {}             # artist -> more Deezer pages of the same name: [{"id", "fans", "top": titles,
                                         # "albums": titles, "related": names}], found beside the fake's own page
         self.radio = {}                 # artist -> its Deezer radio, a list of (artist, title) per asking (the last
@@ -473,6 +474,8 @@ class FakeWeb:
                 return Resp(404, data={"message": "Not Found"})
             return Resp(data=self.latest_release)
         if service == "lastfm":
+            if self.lastfm_refuses:
+                return Resp(403, data={"error": self.lastfm_refuses, "message": "refused (fake)"})
             m, artist = params.get("method"), params.get("artist", "")
             empty = empty or artist in self.unknown
             if m == "artist.getsimilar":

@@ -411,9 +411,8 @@ def is_compilation(view_row):
 # --- the sources ------------------------------------------------------------------------------------
 
 def _lastfm(params):
-    r = requests.get("http://ws.audioscrobbler.com/2.0/",
-                     params=dict(params, api_key=engine.LASTFM_KEY, format="json"), timeout=15)
-    return r.json()
+    """Through engine.lastfm (2 Dec 2026), so a refusal is said once and raised, never kept as no tags."""
+    return engine.lastfm(params, timeout=15)
 
 
 def artist_tags(names, report, cache=None):
@@ -433,6 +432,9 @@ def artist_tags(names, report, cache=None):
             data = _lastfm({"method": "artist.gettoptags", "artist": name, "autocorrect": 1})
             cache[a] = [(x["name"].lower().strip(), int(x.get("count", 0)))
                         for x in data.get("toptags", {}).get("tag", [])]
+        except engine.LastfmRefused:
+            failed += len(todo) - i + 1   # the rest aren't asked: the key's been turned away, said once
+            break
         except Exception as e:
             engine.debug(f"Radio: no tags for {name} ({e})")
             failed += 1

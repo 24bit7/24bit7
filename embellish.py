@@ -482,7 +482,9 @@ def find(keys, name, amount, report, spare=0, session_id=None):
                 top, _label = engine.blended_top_tracks(artist, limit=engine.TRACKS_PER_ARTIST_POOL)
                 report("  " + t("{artist}...", artist=artist))
                 if not top:
-                    report("    " + t("No top tracks returned for {artist}.", artist=artist))
+                    report("    " + (t("No top tracks for {artist}, as Last.fm turned the key away.", artist=artist)
+                                     if engine.lastfm_alone(engine.TOP_TRACK_SOURCES)
+                                     else t("No top tracks returned for {artist}.", artist=artist)))
                 # Select From Hits (25 Nov 2026): the artist's hits, a one-hit wonder giving its hit
                 titles, each, used = engine.select_from_hits(artist, [title for title, _ in top], cap or len(top),
                                                              report)
