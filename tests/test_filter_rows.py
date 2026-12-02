@@ -38,7 +38,8 @@ def test_a_filter_is_a_row_while_it_is_on_and_add_filter_lists_the_rest(app, ui)
     assert shown(s) == [], "nothing on: no rows, just the Main Filter line and + Add Filter"
     assert s._filter_host["add"].cget("text") == "+ Add Filter"
     items = offered(s)
-    assert list(items) == ["hits", "tempo", "deep", "skip", "consensus", "moderator"]
+    assert list(items) == ["hits", "tempo", "deep", "variety", "skip", "consensus", "moderator"]
+    assert items["variety"][2] == "off", "Variety is Track Matching's"
     assert items["tempo"] == ("Match Tempo", "Keep near the tempo of the seed.", "")
     assert items["hits"][0] == "Adaptive Selections" and items["moderator"][2] == "ai"
     s._filter_add("tempo")
@@ -123,4 +124,61 @@ def test_a_filter_no_source_has_anything_for_is_grey_in_the_list(app, ui):
     items = offered(s)
     assert items["hits"][2] == "off" and items["hits"][1] == "Not for Deezer Radio.", items["hits"]
     assert items["consensus"][2] == "off" and items["tempo"][2] == "", "Deezer Radio keeps Match Tempo"
+    assert not ui.errors, ui.errors[0]
+
+
+def test_adaptive_selections_is_a_drop_down_that_colours_the_numbers_it_runs(app, ui):
+    """
+    Ben, 2 Dec 2026: the sentence never changes (rewording it made the box jump), so Adaptive Selections is a
+    drop-down in its row and the numbers it runs turn the Seed colour while it's on. Remove sits right after it.
+    """
+    import buttons
+    import tabs
+    b = buttons.add("Hits", "artists")
+    buttons.set_settings(b["id"], dict(b["settings"], ADAPTIVE_ARTISTS="off", SIMILAR_SOURCES="deezer"))
+    pick_button(ui, "Hits")
+    s = ui.settings
+    ui.pump(0.3)
+    p = s._button_page
+    pick = p.seed_boxes["current"]["TRACKS_PER_ARTIST_PICK"]
+    words = lambda: [w.cget("text") for w in pick.master.winfo_children() if w.winfo_class() == "Label"]
+    before = words()
+    assert str(pick.cget("fg")) != tabs.seed_colour("dark" if app.engine.THEME == "dark" else "light")
+    s._filter_add("hits")
+    ui.pump(0.3)
+    teal = tabs.seed_colour("dark" if app.engine.THEME == "dark" else "light")
+    assert str(pick.cget("fg")) == teal and str(p.seed_boxes["current"]["TRACKS_PER_ARTIST_POOL"].cget("fg")) == teal
+    assert words() == before, "the sentence's words stay as they are"
+    cb = p.adaptive_tick
+    assert cb.winfo_class() == "TCombobox" and cb.get().startswith("↓")
+    cb.set(list(cb.cget("values"))[1])
+    cb.event_generate("<<ComboboxSelected>>")
+    ui.pump(0.3)
+    assert settings_of("Hits")[0]["ADAPTIVE_ARTISTS"] == "both"
+    row = s._filter_host["rows"]["hits"]
+    assert int(row["remove"].grid_info()["column"]) == 2, "Remove straight after the filter's controls"
+    s._filter_remove("hits")
+    ui.pump(0.3)
+    assert str(pick.cget("fg")) != teal and settings_of("Hits")[0]["ADAPTIVE_ARTISTS"] == "off"
+    assert not ui.errors, ui.errors[0]
+
+
+def test_track_matching_has_variety_as_a_filter_and_order_in_the_finished_playlist(app, ui):
+    import buttons
+    b = buttons.add("Like This", "tracks")
+    buttons.set_settings(b["id"], dict(b["settings"], SIMILAR_TRACK_VARIETY="no"))
+    pick_button(ui, "Like This")
+    s = ui.settings
+    ui.pump(0.3)
+    assert "variety" not in shown(s) and offered(s)["variety"][2] == ""
+    s._filter_add("variety")
+    ui.pump(0.3)
+    assert "variety" in shown(s)
+    assert settings_of("Like This")[0]["SIMILAR_TRACK_VARIETY"] == "yes"
+    s._filter_remove("variety")
+    ui.pump(0.3)
+    assert settings_of("Like This")[0]["SIMILAR_TRACK_VARIETY"] == "no"
+    order = s._finished["order"]
+    labels = [w.cget("text") for w in order.winfo_children() if w.winfo_class() == "Label"]
+    assert "Order" in labels, labels
     assert not ui.errors, ui.errors[0]

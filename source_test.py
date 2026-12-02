@@ -152,7 +152,7 @@ def ask(section, code, artist, track):
     if section == "tracks":
         answer = [tuple(p) for p in answer if isinstance(p, (list, tuple)) and len(p) == 2 and p[0] and p[1]]
         if answer and code != "youtube":   # the same cache a build reads, so the test warms up builds
-            label = (f"{engine.TRACK_PROVIDERS[code][0]} ({engine.LISTENBRAINZ_TRACK_ALGORITHM_SETTING})"
+            label = (f"{engine.TRACK_PROVIDERS[code][0]} (alltime)"   # Recent went on 2 Dec 2026
                      if code == "listenbrainz" else engine.TRACK_PROVIDERS[code][0])
             try:
                 engine.cache_put(label, "similar_tracks", f"{engine.artist_key(artist)}|{engine.clean_name(track)}",

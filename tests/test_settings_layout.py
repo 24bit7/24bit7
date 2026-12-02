@@ -120,6 +120,7 @@ def test_a_minus_and_a_plus_set_the_text_size_of_every_settings_screen(app, ui):
 def test_the_page_reads_source_selection_filters_finished_then_more_options(app, ui):
     """1 Dec 2026: Consensus and the Moderator were sections under the configs; they're rows of Filters now."""
     import buttons
+    import settings_gui
     pick_button(ui, "Similar Artists")
     s = ui.settings
     ui.pump(0.3)
@@ -129,7 +130,14 @@ def test_the_page_reads_source_selection_filters_finished_then_more_options(app,
     assert on_show() == ["Source", "Playlist Selection", "Filters", "The Finished Playlist", "More Options"], on_show()
     s._more_show(True)
     ui.pump(0.2)
-    assert on_show()[5:] == ["Shortcut", "Drift", "Hidden Tracks", "If All Else Fails", "Run After Building"], on_show()
+    assert on_show() == ["Source", "Playlist Selection", "Filters", "The Finished Playlist", "More Options"], \
+        "More Options holds plain rows, no sections of its own (Ben, 2 Dec 2026)"
+    rows = [w.section_title for w in sorted(
+        (w for w in walk(s._button_inner) if getattr(w, "section_title", None) in settings_gui.MORE_SECTIONS
+         and w.winfo_ismapped()), key=lambda w: w.winfo_rooty())]
+    assert rows == ["Shortcut", "Hidden Tracks", "If All Else Fails", "Run After Building"], rows
+    assert "Review Mode uses the same settings" in [w.cget("text") for w in walk(s._button_inner)
+                                                     if isinstance(w, ttk.Checkbutton) and w.winfo_ismapped()]
     s._more_show(False)
     # two matching sources: still one Consensus and one Moderator, the playlist's, as rows of Filters
     p = pick_button(ui, "Similar Tracks")

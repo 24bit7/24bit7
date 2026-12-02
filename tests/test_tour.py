@@ -30,8 +30,10 @@ def test_the_sections_on_a_page_carry_their_notes_and_there_is_no_tour_or_mode(a
     pick_button(ui, "Similar Artists")
     s = ui.settings
     page_notes = notes_on(s._button_inner)
-    for title in ("Sources", "Playlist Selection", "Filters", "Consensus", "Drift", "Deep Cuts", "Non-stop"):
+    for title in ("Sources", "Playlist Selection", "Filters", "Consensus", "Deep Cuts", "Non-stop"):
         assert tour.note_for(title) in page_notes, title
+    assert [n for n in page_notes if n.startswith(tour.note_for("Drift"))], \
+        "Drift's note leads If It Comes Up Short's, its choices after it (2 Dec 2026)"
     texts = {str(w.cget("text")) for w in walk(s._button_right) if w.winfo_class() == "Label"}
     assert not {"Simple", "Advanced", "Take a Tour"} & texts, "no mode and no tour (1 Dec 2026)"
     assert not hasattr(s, "_start_tour") and not hasattr(s, "_set_mode")

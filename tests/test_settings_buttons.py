@@ -86,7 +86,9 @@ def test_playlists_tab_replaces_sources_playlist_and_filters(app, ui):
     assert s._button_id == s._buttons[0]["id"] and s._button_page.button["name"] == "Similar Artists"
     assert not [w for w in walk(s._button_right) if hasattr(w, "_tabs")], "one page, no inner tabs"
     texts = labels(s._button_inner)
-    assert "Source" in texts and "Kind" in texts and "Artist Matching" in texts and "Playlist Selection" in texts, texts[:12]
+    assert "Source" in texts and "Kind" in texts and "Playlist Selection" in texts, texts[:12]
+    kinds = [cb for cb in s._kind_boxes if cb.winfo_exists()]
+    assert [cb.get() for cb in kinds] == ["Artist Matching"], "Kind is a drop-down on every playlist (2 Dec 2026)"
     assert "Config 1" not in texts and "+ Add Source" in texts, "one source: no box, no tabs, and a way to add another"
     pick_button(ui, "AI Playlist")
     assert "An AI Playlist comes from the AI alone." in labels(s._button_inner), "an AI Playlist has no sources to pick"
@@ -198,8 +200,9 @@ def test_the_kind_row_changes_the_kind_except_on_a_standard_playlist(app, ui):
     import buttons
     p = pick_button(ui, "Similar Artists")
     page = inner_page(ui, "Sources")
-    assert not [cb for cb in getattr(ui.settings, "_kind_boxes", []) if cb.winfo_exists()] \
-        and "Artist Matching" in labels(page), "a standard playlist's own kind is a label"
+    own = [cb for cb in ui.settings._kind_boxes if cb.winfo_exists()]
+    assert [cb.get() for cb in own] == ["Artist Matching"] and own[0].instate(["disabled"]), \
+        "a standard playlist's own kind is greyed: a voice phrase runs it (2 Dec 2026)"
     p = pick_button(ui, "Artist + Guests")
     ui.pump(0.3)
     boxes = [cb for cb in ui.settings._kind_boxes if cb.winfo_exists()]

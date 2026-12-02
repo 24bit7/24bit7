@@ -42,7 +42,7 @@ def test_the_standard_playlist_has_both_seed_lines_and_the_review_tick(app, ui):
     page, p = option_pair(ui)
     texts = texts_in(page)
     for text in ("Playlist Selection", "When Seed is Current Track", "When Seed is Playing Now", "Limit To", "tracks, from",
-                 "artists, pick", "of each artist's hits, fewer if they have fewer.",   # Select From Hits on ↓ (1.44.0)
+                 "artists, pick", "of each artist's top",   # never reworded since 2 Dec 2026: the numbers turn teal
                  "artists from Playing Now, take", "Review Mode uses the same settings"):
         assert text in texts, text
     assert not {"SEED", "REVIEW MODE", "Mirror Playing Now", "Artists sampled from Playing Now"} & set(texts), "the columns are gone"
@@ -87,6 +87,8 @@ def test_review_mode_uses_the_same_settings_unticked_shows_the_orange_box_and_sa
     assert "Skip tracks played in the last" not in ticks, "Skip Tracks Played is a filter you add now (1 Dec 2026)"
     assert ticks["Review Mode uses the same settings"].winfo_rooty() > p.seed_boxes["pn"]["PN_SAMPLE_ARTISTS"].winfo_rooty(), \
         "on a line below the Playing Now sentence"
+    s._more_show(True)   # Review Mode's line is in More Options since 2 Dec 2026
+    ui.pump(0.2)
     sb = p.seed_boxes["review_pn"]["PN_ARTISTS_PER_SAMPLE"]
     assert not sb.winfo_ismapped(), "the review lines are hidden while it's the same"
     var.set(False)

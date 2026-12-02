@@ -1,8 +1,8 @@
 """
-The page's sections are open when their thing is on and closed when it's off (Ben, 2 Nov 2026). Revised
-6 Nov: the header opens and closes a section either way, and one opened while off closes by itself at the
-next click outside it if nothing in it was switched on. Sources and Playlist Selection are always on, so
-always open.
+The page's sections used to open when their thing was on and close when it was off (Ben, 2 Nov 2026; revised
+6 Nov). Since 2 Dec 2026 a playlist's page has none of that: "More options has collapsible rows, we don't want
+that anymore". More Options is one fold of plain rows, and If It Comes Up Short and When This Playlist Ends show
+their own rows only while they're on, so nothing has to be opened to be switched on.
 """
 
 import tkinter as tk
@@ -23,87 +23,53 @@ def section_boxes(page):
     return out
 
 
-def test_sections_open_when_on_and_closed_when_off(app, ui):
-    """Since 1 Dec 2026 the folding sections are the five in More Options; Consensus, the Moderator and Deep Cuts
-    are rows of Filters, and Non-stop is The Finished Playlist's When This Playlist Ends."""
+def test_a_playlists_page_has_no_folding_sections_and_more_options_is_plain_rows(app, ui):
     import buttons
     artists = buttons.standard("artists")
     buttons.set_settings(artists["id"], dict(artists["settings"], DRIFT_ARTISTS="0", SKIP_LONG_CLOSERS_ARTISTS="1",
                                              IF_ALL_ELSE_FAILS_ARTISTS="0", RUN_AFTER_ARTISTS="0"))
     pick_button(ui, "Similar Artists")
     s = ui.settings
-    s._button_fill_page()   # built afresh from the settings just saved (the page is kept when the pick doesn't change)
-    s._more_show(True)
-    ui.pump(0.4)
-    boxes = section_boxes(s._button_inner)
-    state = {title: box.is_open() for title, box in boxes.items()}
-    assert sorted(state) == ["Drift", "Hidden Tracks", "If All Else Fails", "Run After Building", "Shortcut"], sorted(state)
-    assert state["Drift"] is False and state["If All Else Fails"] is False
-    assert state["Run After Building"] is False and state["Shortcut"] is False and state["Hidden Tracks"] is True
-    assert not boxes["Drift"].winfo_manager(), "a closed section shows only its header"
-    # click a closed header: it opens so the thing can be switched on
-    head = boxes["Drift"].master.winfo_children()[0]
-    head.event_generate("<Button-1>")
-    ui.pump(0.2)
-    assert boxes["Drift"].is_open() and boxes["Drift"].winfo_manager()
-    # switched on, a section stays open after the save
-    p = s._button_page
-    p.vars["IF_ALL_ELSE_FAILS_ARTISTS"].set(True)
-    p.save()
-    ui.pump(0.3)
-    assert boxes["If All Else Fails"].is_open() is True
-    buttons.set_shortcut(artists["id"], "Ctrl+Alt+5")
-    s._buttons_changed()
-    ui.pump(0.2)
-    assert boxes["Shortcut"].is_open() is True, "a shortcut set opens the section"
-    assert not ui.errors, ui.errors[0]
-
-
-def test_a_section_opened_while_off_closes_at_a_click_elsewhere_and_any_header_folds(app, ui):
-    """Ben, 6 Nov 2026: opening a section with nothing switched on left it open with no way to close it."""
-    import buttons
-    artists = buttons.standard("artists")
-    buttons.set_settings(artists["id"], dict(artists["settings"], DRIFT_ARTISTS="0", IF_ALL_ELSE_FAILS_ARTISTS="0",
-                                             SKIP_LONG_CLOSERS_ARTISTS="1"))
-    pick_button(ui, "Similar Artists")
-    s = ui.settings
     s._button_fill_page()
     s._more_show(True)
     ui.pump(0.4)
-    boxes = section_boxes(s._button_inner)
-    drift, fallback, hidden = boxes["Drift"], boxes["If All Else Fails"], boxes["Hidden Tracks"]
-    head = lambda box: box.master.winfo_children()[0]
-    assert drift.is_open() is False
-    head(drift).event_generate("<Button-1>")
+    assert section_boxes(s._button_inner) == {}, "no section of a playlist's page folds"
+    rows = {w.section_title for w in walk(s._button_inner) if getattr(w, "section_title", None) in
+            ("Shortcut", "Hidden Tracks", "If All Else Fails", "Run After Building") and w.winfo_ismapped()}
+    assert rows == {"Shortcut", "Hidden Tracks", "If All Else Fails", "Run After Building"}, rows
+    s._more_show(False)
     ui.pump(0.2)
-    assert drift.is_open() is True, "opened to look"
-    head(drift).event_generate("<Button-1>")
-    ui.pump(0.2)
-    assert drift.is_open() is False, "its header closes it again"
-    head(drift).event_generate("<Button-1>")
-    ui.pump(0.2)
-    s._name_box.event_generate("<Button-1>")   # a click on another setting
-    ui.pump(0.2)
-    assert drift.is_open() is False, "nothing switched on: it closes by itself"
-    head(drift).event_generate("<Button-1>")
-    ui.pump(0.2)
-    head(fallback).event_generate("<Button-1>")   # opening another section counts as a click elsewhere
-    ui.pump(0.2)
-    assert drift.is_open() is False and fallback.is_open() is True
-    page = s._button_page
-    page.vars["IF_ALL_ELSE_FAILS_ARTISTS"].set(True)   # switched on inside: it stays open after a click elsewhere
-    s._name_box.event_generate("<Button-1>")
-    ui.pump(0.2)
-    assert fallback.is_open() is True
-    assert hidden.is_open() is True
-    head(hidden).event_generate("<Button-1>")
-    ui.pump(0.2)
-    assert hidden.is_open() is False, "a section that's on folds too"
-    page.save()
+    assert not [w for w in walk(s._button_inner) if getattr(w, "section_title", None) == "Hidden Tracks" and w.winfo_ismapped()]
+    assert s._more_open is False
+    assert not ui.errors, ui.errors[0]
+
+
+def test_drift_and_non_stop_show_their_rows_only_while_on(app, ui):
+    """Drift is If It Comes Up Short in The Finished Playlist (Ben, 2 Dec 2026), Leave It Short when off."""
+    import buttons
+    artists = buttons.standard("artists")
+    buttons.set_settings(artists["id"], dict(artists["settings"], DRIFT_ARTISTS="0", NONSTOP_ARTISTS="0"))
+    pick_button(ui, "Similar Artists")
+    s = ui.settings
+    s._button_fill_page()
+    ui.pump(0.4)
+    p = s._button_page
+    labels = [w.cget("text") for w in walk(s._finished["drift"]) if isinstance(w, tk.Label) and w.winfo_ismapped()]
+    assert "If It Comes Up Short" in labels and "Drift using" not in labels, labels
+    mode = p.drift_modes["artists"]
+    assert mode.get() == "Leave It Short"
+    cb = next(w for w in walk(s._finished["drift"]) if hasattr(w, "current") and w.get() == "Leave It Short")
+    cb.set("Drift: Spread")
+    cb.event_generate("<<ComboboxSelected>>")
     ui.pump(0.3)
-    assert hidden.is_open() is False, "and stays folded after a save"
-    head(hidden).event_generate("<Button-1>")
-    ui.pump(0.2)
-    assert hidden.is_open() is True
-    assert s._more_open is True, "More Options itself stays as it was left"
+    labels = [w.cget("text") for w in walk(s._finished["drift"]) if isinstance(w, tk.Label) and w.winfo_ismapped()]
+    assert "Drift using" in labels, labels
+    assert buttons.get(artists["id"])["settings"]["DRIFT_ARTISTS"] == "1"
+    assert buttons.get(artists["id"])["settings"]["DRIFT_ARTISTS_FROM"] == "spread"
+    shown = lambda: [w.cget("text") for w in walk(s._finished["ends"]) if isinstance(w, tk.Label) and w.winfo_ismapped()]
+    assert "Play using" not in shown(), "Stop: nothing under When This Playlist Ends"
+    p.ends_choice.set("Non-stop: Wander")
+    p.ends_choice.event_generate("<<ComboboxSelected>>")
+    ui.pump(0.3)
+    assert "Play using" in shown(), shown()
     assert not ui.errors, ui.errors[0]

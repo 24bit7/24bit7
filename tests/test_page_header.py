@@ -53,7 +53,12 @@ def test_shortcut_is_a_section_below_the_configs_and_a_new_page_opens_on_the_nam
     for w in sorted(heads, key=lambda w: w.winfo_rooty()):   # the section headers, top to bottom, each once
         if w.cget("text") not in order:
             order.append(w.cget("text"))
-    assert order == ["The Finished Playlist", "More Options", "Shortcut", "Hidden Tracks"], order
+    assert order == ["The Finished Playlist", "More Options"], order
+    rows = [w for w in walk(s._button_inner) if getattr(w, "section_title", None) in ("Shortcut", "Hidden Tracks")
+            and w.winfo_ismapped()]
+    assert [w.section_title for w in sorted(rows, key=lambda w: w.winfo_rooty())] == ["Shortcut", "Hidden Tracks"], \
+        "plain rows in More Options, Shortcut first (2 Dec 2026)"
+    assert min(w.winfo_rooty() for w in rows) > max(w.winfo_rooty() for w in heads), "under More Options"
     made = buttons.add("Quiet Evening", "artists")
     s.show_playlist(made["id"], rename=True)
     ui.pump(0.6)

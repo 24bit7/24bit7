@@ -4771,8 +4771,14 @@ def sources_from_settings(names, setting_name):
         else:
             print(t("Note: unknown source '{name}' in the setting {setting_name}, so it's ignored. Valid: {items}", name=name, setting_name=setting_name, items=', '.join(PROVIDERS)))
     if not chosen:
-        print(t("Note: no usable sources in the setting {setting_name}, so Last.fm is used.", setting_name=setting_name))
-        chosen.append(PROVIDERS["lastfm" if source_has_key("lastfm") else "deezer"])
+        fallback = PROVIDERS["lastfm" if source_has_key("lastfm") else "deezer"]
+        if not [n for n in names if n.strip()]:   # a source still to be chosen on its page (2 Dec 2026)
+            print(t("Note: this playlist has a source still to choose (Settings > Playlist Settings), so {source} "
+                    "is used.", source=fallback[0]))
+        else:
+            print(t("Note: no usable sources in the setting {setting_name}, so {source} is used.",
+                    setting_name=setting_name, source=fallback[0]))
+        chosen.append(fallback)
     return chosen
 
 
@@ -8443,9 +8449,11 @@ def create_similar_playlist(report=print, seed_info=None, topup=False, playing_n
 # ---------------------------------------------------------------------------
 
 SIMILAR_TRACK_FETCH = 50   # tracks asked of each source
-LISTENBRAINZ_TRACK_ALGORITHMS = {   # Labs similar-recordings datasets, chosen under Settings > Sources
+# Labs similar-recordings datasets. "recent" (session_based_days_180_...) went on 2 Dec 2026 with the artists' one
+# (Ben, 1 Dec: "ListenBrainz recent is garbage"; the page's alltime/recent box went with it); a saved "recent"
+# reads as all time.
+LISTENBRAINZ_TRACK_ALGORITHMS = {
     "alltime": "session_based_days_9000_session_300_contribution_5_threshold_15_limit_50_skip_30",
-    "recent":  "session_based_days_180_session_300_contribution_5_threshold_15_limit_50_skip_30",
 }
 LABS = "https://labs.api.listenbrainz.org"
 
@@ -8581,7 +8589,7 @@ def similar_track_candidates(seeds, track, report=print):
             if code == "youtube":
                 pairs = youtube_similar_tracks(seed, track)
             else:
-                label = f"{name} ({LISTENBRAINZ_TRACK_ALGORITHM_SETTING})" if code == "listenbrainz" else name
+                label = f"{name} (alltime)" if code == "listenbrainz" else name   # the cache's name for all-time answers
                 cache_key = f"{artist_key(seed)}|{clean_name(track)}"
                 from_cache = cache_get(label, "similar_tracks", cache_key) is not None
                 pairs = cached_call(label, "similar_tracks", cache_key, lambda: fetch(seed, track))

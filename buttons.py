@@ -66,8 +66,9 @@ READY_MADE = [
 
 # Ready-mades 24bit7 no longer ships (1 Dec 2026): not made on a fresh install, not restored, not offered as a
 # template. Artist + Guests wove two hosts to one guest; with a playlist a stack of sources shuffled together it
-# was judged not required (Ben), and anyone who has it keeps it as that two-source stack. The recipe stays, as
-# a playlist saved in the dev build of 30 Oct 2026 is still read through it (tidy).
+# was judged not required (Ben), and from 2 Dec 2026 it's taken out of set-ups that have it (_drop_retired). The
+# recipe stays, as a playlist saved in the dev build of 30 Oct 2026 is still read through it (tidy), and the
+# tests' fake world still makes it as its playlist of two sources (conftest empties RETIRED).
 RETIRED = {"headliner"}
 
 # Radio: no configs, no Mix, no children, and no voice phrase (each needs a seed). It builds rounds by Consensus
@@ -297,6 +298,7 @@ STACK_FAMILIES = [
     ("INNER_CIRCLE_{G}", ["INNER_CIRCLE_{G}_SIZE", "INNER_CIRCLE_{G}_AGREE", "INNER_CIRCLE_{G}_FALLBACK",
                           "INNER_CIRCLE_{G}_FALLBACK_MIN"], "on"),
     ("AI_MODERATOR_{G}", [], "on"),
+    ("SIMILAR_TRACK_VARIETY", [], "on"),   # Track Matching only; a filter you add since 2 Dec 2026
 ]
 STACK_OFF = ("", "0", "off", "no", "false")
 
@@ -473,14 +475,30 @@ def continue_as(button):
                 configs=[], mix=mix_default())
 
 
-def add_config(button_id, kind):
-    """Another config under a playlist, starting from the standard playlist of its kind. Returns the playlist."""
+# Where each kind keeps its source or sources. Blank ("") is a source still to be chosen (Ben, 2 Dec 2026: Kind
+# and Source start blank, and the Source list follows the Kind); a build of one says so and uses the fallback.
+SOURCE_KEYS = {"artists": "SIMILAR_SOURCES", "tracks": "SIMILAR_TRACK_SOURCES", "top": "TOP_TRACK_SOURCES"}
+
+
+def source_chosen(cfg):
+    """False while a config's source is still blank: the page then asks for one before Playlist Selection."""
+    key = SOURCE_KEYS.get(cfg.get("kind"))
+    return key is None or str(cfg.get("settings", {}).get(key, "x")).strip() != ""
+
+
+def add_config(button_id, kind, blank_source=False):
+    """
+    Another config under a playlist, starting from the standard playlist of its kind. Returns the playlist.
+    blank_source: its source starts blank, to be chosen (a new source from the page, 2 Dec 2026).
+    """
     items = load()
     b = next(x for x in items if x["id"] == button_id)
     if is_radio(b) or kind not in KIND_NAMES:   # Radio has no configs
         return b
     base = standard(kind)
     settings = dict(base["settings"]) if base else template_settings(kind)
+    if blank_source and kind in SOURCE_KEYS:
+        settings[SOURCE_KEYS[kind]] = ""
     if b.get("kind") is None:   # a blank slate: its first config is its own
         b["kind"], b["settings"], b["configs"], b["mix"] = kind, settings, [], mix_default()
         save(items)
@@ -536,11 +554,12 @@ def set_config_settings(button_id, index, settings):
     save(items)
 
 
-def set_config_kind(button_id, index, kind):
+def set_config_kind(button_id, index, kind, source=None):
     """
     Changes a config's kind (index 0 is the playlist's own): its settings start again from the
     standard playlist of the new kind, or the kind's shipped defaults. A standard playlist's own
-    kind can't change. Returns the playlist.
+    kind can't change. source: what its source becomes ("" for blank, to be chosen; 2 Dec 2026),
+    else the standard's. The playlist's one set of filters stays (sync_stack). Returns the playlist.
     """
     items = load()
     b = next(x for x in items if x["id"] == button_id)
@@ -548,12 +567,19 @@ def set_config_kind(button_id, index, kind):
         return b
     base = standard(kind)
     settings = dict(base["settings"]) if base and base["id"] != button_id else template_settings(kind)
+    if source is not None and kind in SOURCE_KEYS:
+        settings[SOURCE_KEYS[kind]] = source
+    whole = whole_values(b) if b.get("configs") else None   # the playlist's filters before the change
     if index == 0:
         b["kind"], b["settings"] = kind, settings
     elif 1 <= index <= len(b["configs"]):
-        b["configs"][index - 1] = {"kind": kind, "settings": settings}
+        b["configs"][index - 1] = {"kind": kind, "settings": settings,
+                                   "filters": list(b["configs"][index - 1].get("filters") or b.get("filters") or [])}
     else:
         return b
+    if whole is not None:   # the playlist's filters as they were, not the new kind's standard's
+        _lay_whole(b, whole)
+        sync_stack(b)
     cfgs = configs(b)
     if not has_drift(cfgs[b["mix"]["drift_from"]]["kind"]):   # Drift can't come from Artist's Top Tracks
         b["mix"]["drift_from"] = next((i for i, c in enumerate(cfgs) if has_drift(c["kind"])), 0)
@@ -842,6 +868,26 @@ def _retire_simple(items, fresh=False):
     return items
 
 
+def _drop_retired(items):
+    """
+    2 Dec 2026 (Ben, on the dev page: "Artist + Guests needs to go"). A shipped playlist 24bit7 has retired is
+    taken out of set-ups that still have it, whatever its name now, said once in the console. One the listener
+    made themselves from scratch is never touched: only the shipped one carries the "made" mark.
+    """
+    gone = [b for b in items if (b.get("made") or "") in RETIRED]
+    if not gone:
+        return items
+    ids = {b["id"] for b in gone}
+    items = [b for b in items if b["id"] not in ids]
+    for b in items:
+        if b.get("default") in ids:
+            b["default"] = ""
+    save(items)
+    engine.print(t("Note: {names} has gone, as 24bit7 no longer ships it. A playlist can stack two sources "
+                   "instead (Settings > Playlist Settings, + Add Source).", names=", ".join(b["name"] for b in gone)))
+    return items
+
+
 def load():
     """Every button, in the order shown. The first call ever makes them from today's settings."""
     items = _stored()
@@ -849,7 +895,7 @@ def load():
     if fresh:
         upgrade()
         items = _stored() or []
-    items = _retire_simple(items, fresh=fresh)
+    items = _drop_retired(_retire_simple(items, fresh=fresh))
     return settle(_adopt_stack(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
         _rename_shipped(items))))))))
 

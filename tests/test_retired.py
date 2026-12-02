@@ -107,6 +107,30 @@ def test_artist_and_guests_is_no_longer_shipped_restored_or_offered(app, monkeyp
     assert "Artist + Guests" not in buttons.missing_shipped()
     assert not [b for b in buttons.restore_standard() if b.get("made") == "headliner"]
     assert "headliner" not in [k for keys in buttons.SHIPPED_UNDER.values() for k in keys]
+    # 2 Dec 2026 (Ben: "Artist + Guests needs to go"): a set-up that still has the shipped one loses it, said once;
+    # one renamed is still the shipped one; a playlist of the listener's own with that name is theirs
+    monkeypatch.setattr(buttons, "RETIRED", {"headliner"})
+    mine = buttons.blank("Artist + Guests", "artists")
+    shipped = buttons.blank("My Guests", "top")
+    shipped["made"] = "headliner"
+    parent = next(b for b in buttons.load() if b.get("standard") == "top")
+    shipped["parent"] = parent["id"]
+    store(app, buttons.load() + [mine, shipped])
+    con = app.engine.db()
+    items = json.loads(con.execute("SELECT value FROM meta WHERE key = ?", (buttons.META_KEY,)).fetchone()[0])
+    for b in items:
+        if b["id"] == parent["id"]:
+            b["default"] = shipped["id"]
+    store(app, items)
+    del app.printed[:]
+    left = buttons.load()
+    assert shipped["id"] not in [b["id"] for b in left] and mine["id"] in [b["id"] for b in left]
+    assert next(b for b in left if b["id"] == parent["id"])["default"] == "", "its parent no longer points at it"
+    assert len([x for x in app.printed if "My Guests has gone" in x]) == 1, app.printed.text()
+    del app.printed[:]
+    buttons.load()
+    assert not app.printed.has("has gone"), "said once"
+    monkeypatch.setattr(buttons, "RETIRED", set(app.retired))
     # one saved by the dev build of 30 Oct 2026 is still read as two sources
     old = buttons.blank("Old Guests", "top")
     old["settings"] = {"TOP_TRACKS_COUNT": "8", "TOP_GUESTS": "third"}

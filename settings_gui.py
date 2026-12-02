@@ -117,21 +117,26 @@ MOST_SOURCES = 5   # a playlist's stack of sources: five tabs fit the page, and 
 SOURCE_KEY = {"artists": "SIMILAR_SOURCES", "tracks": "SIMILAR_TRACK_SOURCES", "top": "TOP_TRACK_SOURCES"}
 # A playlist's filters (Ben, 1 Dec 2026: "+ Add Filter"), one set for all its sources, in the order their rows show.
 # Each is a row in the Filters section while it's on: + Add Filter switches one on, Remove switches it off.
-MORE_SECTIONS = ("Shortcut", "Drift", "Hidden Tracks", "If All Else Fails", "Run After Building")   # in the one fold
+# in the one fold, as plain rows (2 Dec 2026: Drift moved to The Finished Playlist as If It Comes Up Short)
+MORE_SECTIONS = ("Shortcut", "Hidden Tracks", "If All Else Fails", "Run After Building", "Review Mode")
 # When This Playlist Ends: Non-stop, asked as a question (Ben, 1 Dec 2026)
 ENDS_OPTIONS = [("off", N_("Stop")), ("tight", N_("Non-stop: Keep It Tight")), ("journey", N_("Non-stop: Wander"))]
 COUNT_KEYS = {"artists": ("SIMILAR_ARTIST_TRACK_COUNT", "30"), "tracks": ("SIMILAR_TRACK_COUNT", "30"),
               "top": ("TOP_TRACKS_COUNT", "10"), "vibe": ("VIBE_TRACK_COUNT", "20")}   # each kind's number of tracks
-FILTER_ORDER = ["hits", "tempo", "deep", "skip", "consensus", "moderator"]
+FILTER_ORDER = ["hits", "tempo", "deep", "variety", "skip", "consensus", "moderator"]
 FILTER_NAMES = {"hits": N_("Adaptive Selections"), "tempo": N_("Match Tempo"), "deep": N_("Deep Cuts"),
-                "skip": N_("Skip Tracks Played"), "consensus": N_("Consensus"), "moderator": N_("Moderator")}
+                "variety": N_("Variety"), "skip": N_("Skip Tracks Played"), "consensus": N_("Consensus"),
+                "moderator": N_("Moderator")}
 FILTER_LINES = {"hits": N_("Select From Hits: fewer songs from an artist with few hits, more from one with many."),
                 "tempo": N_("Keep near the tempo of the seed."),
                 "deep": N_("Mix in songs from beyond the hits."),
+                "variety": N_("A different pick each build: chosen at random from twice as many matches."),
                 "skip": N_("Leave out what you've played lately."),
                 "consensus": N_("Only what a circle of the seed's closest agrees on."),
                 "moderator": N_("The AI checks the playlist and takes out what clashes. Uses AI credits.")}
-FILTER_SWITCH = {"hits": "ADAPTIVE_{G}", "tempo": "MATCH_TEMPO_{G}", "deep": "DEEP_CUTS_{G}", "skip": "SKIP_PLAYED_{G}",
+HITS_CHOICES = {"down": N_("↓ Fewer if they have fewer"), "both": N_("↕ Fewer or more, up to half again")}   # Adaptive Selections
+FILTER_SWITCH = {"hits":"ADAPTIVE_{G}", "tempo": "MATCH_TEMPO_{G}", "deep": "DEEP_CUTS_{G}", "skip": "SKIP_PLAYED_{G}",
+                 "variety": "SIMILAR_TRACK_VARIETY",
                  "consensus": "INNER_CIRCLE_{G}", "moderator": "AI_MODERATOR_{G}"}
 # A source picked on its own that a filter has nothing to work on: Deezer Radio and YouTube's queue give songs,
 # so there are no top tracks to choose between and no list of artists for a circle; the queue plays as it comes
@@ -914,6 +919,8 @@ def choose_playlist(parent, on_pick):
     return win
 # Drift: Off, or how each round picks its seeds
 DRIFT_MODE_OPTIONS = [("off", N_("Off")), ("close", N_("Keep It Tight")), ("spread", N_("Spread"))]
+# The Finished Playlist asks Drift as a question (Ben, 2 Dec 2026): If It Comes Up Short
+SHORT_OPTIONS = [("off", N_("Leave It Short")), ("close", N_("Drift: Keep It Tight")), ("spread", N_("Drift: Spread"))]
 DRIFT_MODE_HELP = (N_("When a playlist comes up short, Drift searches again using what's already been found.\n"
                    "Keep It Tight: seeds only from the first round's tracks, so nothing strays far from your "
                    "seed. If the first round was short, Drift may run out of seeds and finish short; the "
@@ -997,6 +1004,9 @@ SIMPLE_TEMPO_HELP = N_("Uses your files' BPM tags to pick, where there's a choic
                        "track's tempo. Half and double time count as a match. Nothing is left out. JRiver can fill "
                        "BPM tags in for the whole library: Tools > Library Tools > Analyze Audio.")
 TARGET_HELP = N_('This is the target number of tracks. The playlist may come out shorter, depending on how many matches are in your library. If your playlists are often too short, tick Drift to fill them out.')
+VARIETY_HELP = N_("Yes: gathers up to twice the matches it needs and picks from them at random, the closest the most "
+                  "likely, so the same seed gives a different playlist each run.\nNo: takes the closest matches in order "
+                  "and stops at the number of tracks, so the same seed gives the same playlist.")
 TOP_TARGET_HELP = N_("This is the target number of tracks. The playlist may come out shorter, depending on how many of the artist's top tracks are in your library.")
 
 
@@ -1070,6 +1080,14 @@ def sync_drift(p):
         ok = (on.get() and option_code(drift_using_options("vibe"), using.get()) != "ai"
               and engine.ai_configured())
         mod_cb.config(state="readonly" if ok else "disabled")
+    # If It Comes Up Short on a playlist's page (2 Dec 2026): Drift's rows show only while it drifts
+    for group, (always, sources) in getattr(p, "drift_hide", {}).items():
+        if p.drift[group][0].get():
+            for w in always:
+                w.grid()
+        else:
+            for w in always + sources:
+                w.grid_remove()
 
 
 def sync_drift_sources(p):
@@ -1123,6 +1141,8 @@ def sync_nonstop(p):
     for g, (body, rest_cb) in p.nonstop_parts.items():
         on = p.vars[f"NONSTOP_{g}"].get()
         set_enabled(body, on)
+        if g in getattr(p, "nonstop_hide", ()):   # When This Playlist Ends: Stop shows nothing under it (2 Dec 2026)
+            body.grid() if on else body.grid_remove()
         reseed_cb, mode = getattr(p, "nonstop_reseed", {}).get(g), p.vars.get(f"NONSTOP_{g}_MODE")
         if reseed_cb is not None and on and mode is not None and mode.get() == "tight":
             reseed_cb.state(["disabled"])   # Keep It Tight reseeds from the original playlist instead
@@ -2018,6 +2038,7 @@ class SettingsTab(tk.Frame):
         self._button_filter_rows, self._button_filter_vars = {}, {}   # a Filters strip per config (2 Nov 2026)
         self._subtitle_box = None
         self._filter_host = None   # set for a playlist's page (_filters_section); Radio's keeps its own sections
+        self._finished = None      # The Finished Playlist's section and its parts, made by the first source that needs it
         button = buttons.get(self._button_id) if self._button_id else None
         if button is None:
             holder = tk.Frame(right)
@@ -2077,7 +2098,7 @@ class SettingsTab(tk.Frame):
                 self._buttons_changed()
         self._subtitle_box.bind("<FocusOut>", save_subtitle)
         self._subtitle_box.bind("<Return>", save_subtitle)
-        about = t("No config yet: add one below.") if kind is None else t(buttons.label_of(kind))
+        about = t("No source yet: choose a Kind below.") if kind is None else t(buttons.label_of(kind))
         if kind == buttons.RADIO:
             about = t(TEMPLATE_NOTES["radio"])
         if button.get("device"):
@@ -2123,7 +2144,16 @@ class SettingsTab(tk.Frame):
         pages = []
         self._source_at = getattr(self, "_source_at", {})   # playlist id -> the tab last shown
         pane = self._source_pane = None
-        if len(cfgs) > 1:   # a stack of sources: a tab each, named by source (1 Dec 2026; a box per config before)
+        if getattr(self, "_pending_source", None) != button["id"] or not cfgs or len(cfgs) >= MOST_SOURCES:
+            self._pending_source = None   # + Add Source's New Source tab is for the playlist it was opened on
+        pending = self._pending_source is not None
+        if not cfgs:   # a blank slate: Kind and Source to choose (2 Dec 2026; a "+ Add Source" button before)
+            self._button_page, self._button_pages = None, []
+            self._blank_source(self._config_block(inner, button, 0, None), button)
+            tabs.use_fonts(right)
+            self._refresh_key_marks()
+            return
+        if len(cfgs) > 1 or pending:   # a stack of sources: a tab each, named by source (1 Dec 2026; a box per config before)
             pane = self._source_pane = TabbedPane(inner, font=("Segoe UI", 10, "bold"), pad=(14, 5), box=True)
             pane.grid(row=inner.grid_size()[1], column=0, sticky="ew", pady=(0, 12))
             inner.grid_columnconfigure(0, weight=1)
@@ -2140,15 +2170,15 @@ class SettingsTab(tk.Frame):
             p.save = lambda *_, p=p: self._save_button_page(p)
             pages.append((p, block))
         self._button_page, self._button_pages = (pages[0][0] if pages else None), [p for p, _ in pages]
-        if not pages:   # a blank slate: + Add Source is all there is until it has one
-            self._add_config_row(inner, button)
-            self._refresh_key_marks()
-            return
         if pane is not None:
-            if len(cfgs) < MOST_SOURCES:
+            if pending:   # + Add Source's New Source tab, Kind and Source blank (2 Dec 2026)
+                block = self._config_block(inner, button, len(cfgs), None, pane)
+                pane.add(block, text=t("New Source"))
+                self._blank_source(block, button, pending=True)
+            elif len(cfgs) < MOST_SOURCES:
                 self._add_source_link = pane.add_action(t("+ Add Source"), lambda: self._source_add(button))
                 Tooltip(self._add_source_link, t(ADD_SOURCE_NOTE))
-            pane.select(min(self._source_at.get(button["id"], 0), len(cfgs) - 1))
+            pane.select(min(self._source_at.get(button["id"], 0), len(cfgs) - (0 if pending else 1)))
             pane.bind("<<NotebookTabChanged>>",
                       lambda e, bid=button["id"], pane=pane: self._source_at.__setitem__(bid, pane.index()))
         # Under the sources (1 Dec 2026): Filters, The Finished Playlist, then one More Options fold for the
@@ -2169,6 +2199,8 @@ class SettingsTab(tk.Frame):
             if title in MORE_SECTIONS:
                 places[title].grid(row=MORE_SECTIONS.index(title), column=0, sticky="ew")
             places[title].grid_columnconfigure(0, weight=1)
+        places["Review Mode"] = tk.Frame(more)   # its line moved from Playlist Selection (2 Dec 2026)
+        places["Review Mode"].grid(row=MORE_SECTIONS.index("Review Mode"), column=0, sticky="ew")
         if button["kind"] != "vibe" and hotkeys.AVAILABLE:   # an AI Playlist needs a theme typed, so no key can run it
             self._shortcut_section(places["Shortcut"], button)
         self._filters_section(places["Filters"], button)   # its rows are filled as each source's page is built
@@ -2197,6 +2229,7 @@ class SettingsTab(tk.Frame):
                 if n == mix["continue_as"]:
                     parts.add("Non-stop")
                 self._fill_playlist(block, p, kind, parts=parts, where_=places)
+            self._selection_waits(block, p)
             resyncs.append(p.resync)
             self._sync_moderator_box(p)
         self._filters_show()
@@ -2464,9 +2497,11 @@ class SettingsTab(tk.Frame):
         """
         if pane is not None:
             body = tk.Frame(pane, padx=8, pady=8)
-        else:
-            body = tk.Frame(inner)
-            body.grid(row=inner.grid_size()[1], column=0, sticky="ew")
+        else:   # one source: a green edge round its Source and Playlist Selection, as a stack's tabs have (Ben, 2 Dec 2026)
+            edge = PALETTE["button_fg"]
+            body = tk.Frame(inner, padx=8, pady=8, highlightthickness=1, highlightbackground=edge, highlightcolor=edge)
+            body.grid(row=inner.grid_size()[1], column=0, sticky="ew", pady=(0, 14))
+            body.source_box = True
             inner.grid_columnconfigure(0, weight=1)
         body.grid_columnconfigure(0, weight=1)
         return body
@@ -2480,7 +2515,7 @@ class SettingsTab(tk.Frame):
         cfgs = buttons.configs(button)
         head = box.head
         bg, fg = head.cget("bg"), PALETTE.get("head_fg") or PALETTE["section_fg"]
-        if len(cfgs) > 1:
+        if len(cfgs) > 1 or getattr(self, "_pending_source", None) == button["id"]:
             if n > 0 or not button.get("standard"):   # a standard playlist keeps its own first source
                 remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2", bg=bg)
                 remove.pack(side="right", padx=(0, 10))
@@ -2499,31 +2534,53 @@ class SettingsTab(tk.Frame):
                 remove.bind("<Button-1>", lambda e: self._config_remove(button, n))
                 Tooltip(remove, t("Takes this source off the playlist. Its settings go with it."))
                 p.remove_source = remove
+        self._kind_row(box, button, n, kind)
+        return 1
+
+    def _kind_row(self, box, button, n, kind, chose=None):
+        """
+        The Kind row, a drop-down on every playlist's page (Ben, 2 Dec 2026: Artist Matching and Track Matching are
+        the same config, our defaults make them). kind None is a source still to be set up: "Choose a Kind", and
+        chose(kind) is called. A standard playlist's own Kind is shown greyed: it's what a voice phrase runs, and
+        "music like" needs an artist where Track Matching needs a track.
+        """
         row = self._line(box, 0, t("Kind"), pady=(0, 6))
-        if n == 0 and button.get("standard"):   # a standard playlist is its kind; the others can change theirs
-            tk.Label(row, text=t(buttons.KIND_LABELS[kind]),
-                     fg=PALETTE["ai_purple"] if kind == "vibe" else PALETTE["text"]).pack(side="left")
-            return 1
         labels = [t(label) for label in buttons.KIND_LABELS.values()]
-        kind_var = tk.StringVar(value=t(buttons.KIND_LABELS[kind]))
+        kind_var = tk.StringVar(value=t(buttons.KIND_LABELS[kind]) if kind else t("Choose a Kind"))
         kind_cb = TCombobox(row, textvariable=kind_var, values=labels, state="readonly",
-                            width=max(len(label) for label in labels) + 2)
+                            width=max(len(label) for label in labels + [t("Choose a Kind")]) + 2)
         kind_cb.pack(side="left")
-        Tooltip(kind_cb, t("What this source does. Changing it starts the source again from the standard "
-                           "playlist of that kind."))
+        self._kind_boxes = getattr(self, "_kind_boxes", [])
+        self._kind_boxes.append(kind_cb)
+        box.kind_box = kind_cb
+        if kind and n == 0 and button.get("standard"):
+            kind_cb.state(["disabled"])
+            Tooltip(kind_cb, t("The standard {kind} playlist: what a voice command runs, so its Kind stays. Add a "
+                               "playlist of your own to try another.", kind=t(buttons.KIND_LABELS[kind])))
+            return row
+        Tooltip(kind_cb, t("What this source does. Artist Matching starts from the seed's artist, Track Matching "
+                           "from the seed track. Changing it starts the source again from the standard playlist of "
+                           "that kind, keeping the Source where it suits."))
 
         def kind_chosen(_e=None):
             kind_cb.selection_clear()
             chosen = next((k for k, label in buttons.KIND_LABELS.items() if t(label) == kind_var.get()), kind)
             if chosen != kind:
-                self._config_set_kind(button, n, chosen)
+                (chose or (lambda k: self._config_set_kind(button, n, k)))(chosen)
         kind_cb.bind("<<ComboboxSelected>>", kind_chosen)
-        self._kind_boxes = getattr(self, "_kind_boxes", [])
-        self._kind_boxes.append(kind_cb)
-        return 1
+        return row
 
     def _config_set_kind(self, button, n, kind):
-        buttons.set_config_kind(button["id"], n, kind)
+        """A source's Kind changed: its Source stays if the new Kind has it, else it's blank to choose (2 Dec 2026)."""
+        cfg = buttons.configs(button)[n]
+        old_key = buttons.SOURCE_KEYS.get(cfg["kind"])
+        old = [c.strip().lower() for c in str(cfg["settings"].get(old_key) or "").split(",") if c.strip()] if old_key else []
+        allowed = {"artists": SIMILAR_SOURCE_NAMES, "tracks": TRACK_SOURCE_NAMES, "top": TOP_SOURCE_NAMES}.get(kind)
+        source = None
+        if allowed is not None:
+            names = dict(allowed)
+            source = ",".join(old) if old and all(c in names for c in old) else ""
+        buttons.set_config_kind(button["id"], n, kind, source=source)
         self._buttons = buttons.buttons_only()
         self._button_fill_page()
         self._buttons_changed()
@@ -2541,29 +2598,78 @@ class SettingsTab(tk.Frame):
         self._button_fill_page()
         self._buttons_changed()
 
-    def _add_config_row(self, inner, button):
-        """+ Add Source on a blank slate: a menu of the four kinds; the source starts from the standard playlist of its kind."""
-        row = tk.Frame(inner)
-        row.grid(row=inner.grid_size()[1], column=0, sticky="w", pady=(0, 14))
-        add = ttk.Button(row, text=t("+ Add Source"), command=lambda: menu.tk_popup(
-            add.winfo_rootx(), add.winfo_rooty() + add.winfo_height()))
-        add.pack(side="left")
-        menu = tk.Menu(row, tearoff=0)
-        for kind, label in buttons.KIND_LABELS.items():
-            menu.add_command(label=t(label), command=lambda k=kind: self._config_add(button, k))
-        Tooltip(add, t("What this playlist builds: Artist Matching, Track Matching, Artist's Top Tracks or an AI "
-                       "Playlist, starting from the standard playlist of that kind."))
-        self._config_menu = menu
+    def _blank_source(self, body, button, pending=False):
+        """
+        A source still to be set up (Ben, 2 Dec 2026: "Kind and Source should be blank"): a new playlist's page, or
+        the New Source tab + Add Source opens. Kind reads "Choose a Kind"; Source is grey until then; Playlist
+        Selection says what to do. Choosing a Kind makes the source, its Source blank to choose (an AI Playlist's is
+        the AI). pending: the New Source tab, which Remove This Source takes away again unmade.
+        """
+        box = section(body, t("Source"), tour.note_for("Sources"))
+        if pending:
+            head = box.head
+            remove = tk.Label(head, text=t("Remove This Source"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2",
+                              bg=head.cget("bg"))
+            remove.pack(side="right", padx=(0, 10))
+            remove.bind("<Button-1>", lambda e: self._source_pending_cancel(button))
+            self._pending_remove = remove
+
+        def chose(kind):
+            n = len(buttons.configs(button))
+            self._pending_source = None
+            self._source_at = getattr(self, "_source_at", {})
+            self._source_at[button["id"]] = n
+            buttons.add_config(button["id"], kind, blank_source=True)
+            self._buttons = buttons.buttons_only()
+            self._button_fill_page()
+            self._buttons_changed()
+        self._kind_row(box, button, len(buttons.configs(button)), None, chose=chose)
+        row = self._line(box, 1, t("Source"), pady=(0, 4))
+        grey = tk.Label(row, text=t("Choose a Kind first") + "   ▾", fg=PALETTE["help_fg"], padx=10, pady=2,
+                        anchor="w", bg=PALETTE["field_bg"], highlightthickness=1,
+                        highlightbackground=PALETTE["section_edge"], highlightcolor=PALETTE["section_edge"])
+        grey.pack(side="left")
+        self._blank_kind = box.kind_box
+        sel = section(body, t("Playlist Selection"), tour.note_for("Playlist Selection"))
+        tk.Label(sel, text=t("Choose a Kind and a Source above, and how the playlist is chosen appears here."),
+                 fg=PALETTE["help_fg"], font=HELP_FONT).grid(row=0, column=0, sticky="w")
+
+    def _selection_waits(self, block, p):
+        """
+        A source whose Source is still blank has no Playlist Selection yet (2 Dec 2026): a line says to choose one,
+        and the section comes back once a source is chosen (p.selection_show, called by the Source row).
+        """
+        outer = next((w for w in block.winfo_children() if getattr(w, "section_title", "") == "Playlist Selection"), None)
+        if outer is None or getattr(p, "source_refresh", None) is None:
+            return
+        wait = section(block, t("Playlist Selection"), tour.note_for("Playlist Selection"), row=int(outer.grid_info()["row"]))
+        tk.Label(wait, text=t("Choose a Source above, and how the playlist is chosen appears here."),
+                 fg=PALETTE["help_fg"], font=HELP_FONT).grid(row=0, column=0, sticky="w")
+        waiting = wait.master   # in the same place: one or the other shows
+        waiting.section_title = ""
+
+        def show(on):
+            if not outer.winfo_exists():
+                return
+            (outer.grid() if on else outer.grid_remove())
+            (waiting.grid_remove() if on else waiting.grid())
+        p.selection_show = show
+        p.selection_wait = waiting
+        p.source_refresh()
+
+    def _source_pending_cancel(self, button):
+        self._pending_source = None
+        self._button_fill_page()
 
     def _source_add(self, button):
-        """+ Add Source: another source of the Kind of the one showing, on a tab of its own, which opens."""
+        """+ Add Source: a New Source tab, Kind and Source blank to choose (2 Dec 2026), which opens."""
         cfgs = buttons.configs(button)
         if not cfgs or len(cfgs) >= MOST_SOURCES:
             return
         self._source_at = getattr(self, "_source_at", {})
-        showing = min(self._source_at.get(button["id"], 0), len(cfgs) - 1)
         self._source_at[button["id"]] = len(cfgs)
-        self._config_add(button, cfgs[showing]["kind"])
+        self._pending_source = button["id"]
+        self._button_fill_page()
 
     def _source_items(self, kind, names, purpose):
         """
@@ -2596,19 +2702,33 @@ class SettingsTab(tk.Frame):
 
         def chosen():
             return [code for code, v in ticks.items() if v.get()]
-        state = {"several": len(chosen()) != 1, "list": None}
+        # blank: a source still to be chosen (2 Dec 2026), "Choose a Source", and no Playlist Selection until it is
+        state = {"several": len(chosen()) > 1, "list": None}
 
         def one():
             codes = chosen()
             return codes[0] if len(codes) == 1 and not state["several"] else None
 
+        def blank():
+            return not chosen() and not state["several"]
+
         def refresh():
             code = one()
-            shown.set((display.get(code, code) if code else t("Several Sources")) + "   \u25be")
-            button.config(fg=PALETTE["ai_purple"] if code == "ai" else PALETTE["text"])
+            if blank():
+                shown.set(t("Choose a Source") + "   \u25be")
+                button.config(fg=PALETTE["help_fg"])
+            else:
+                shown.set((display.get(code, code) if code else t("Several Sources")) + "   \u25be")
+                button.config(fg=PALETTE["ai_purple"] if code == "ai" else PALETTE["text"])
             for part in (frame, agree_row):
                 if part is not None:
-                    part.grid_remove() if code else part.grid()
+                    part.grid_remove() if code or blank() else part.grid()
+            show = getattr(p, "selection_show", None)
+            if show is not None:
+                show(bool(chosen()))
+            info = getattr(p, "source_info", None)
+            if info is not None and info.winfo_exists():
+                info.grid_remove() if blank() else info.grid()
 
         def pick(code):
             if code == SEVERAL:
@@ -2618,17 +2738,21 @@ class SettingsTab(tk.Frame):
                 for c, v in ticks.items():
                     v.set(c == code)
                 changed()
+                self._retitle_sources()
             refresh()
+        for v in ticks.values():   # Several Sources: Playlist Selection shows once something is ticked
+            v.trace_add("write", lambda *_a: self.after_idle(lambda: button.winfo_exists() and refresh()))
 
         def open_list(_e=None):
             if state["list"] is not None and state["list"].open:
                 state["list"].close()
                 return
             state["list"] = tabs.ChoiceList(button, self._source_items(kind, names, purpose), pick,
-                                            chosen=one() or SEVERAL)
+                                            chosen=None if blank() else (one() or SEVERAL))
             p.source_list = state["list"]
         button.bind("<Button-1>", open_list)
         p.source_button, p.source_pick, p.source_open, p.source_shown = button, pick, open_list, shown
+        p.source_refresh = refresh
         self._source_info_link(p, box, r, kind, lambda: one() or SEVERAL)
         refresh()
 
@@ -2700,8 +2824,9 @@ class SettingsTab(tk.Frame):
                 name = t("AI Playlist")
             else:
                 key = SOURCE_KEY[c["kind"]]
-                codes = [x.strip().lower() for x in (c["settings"].get(key) or env.get(key) or "").split(",") if x.strip()]
-                name = display.get(codes[0], codes[0]) if len(codes) == 1 else t("Several Sources")
+                raw = c["settings"][key] if key in c["settings"] else env.get(key) or ""
+                codes = [x.strip().lower() for x in raw.split(",") if x.strip()]
+                name = (display.get(codes[0], codes[0]) if len(codes) == 1 else t("Several Sources")) if codes else t("New Source")
                 if mixed:
                     name = f"{name} \u00b7 {t(buttons.KIND_LABELS[c['kind']])}"
             seen[name] = seen.get(name, 0) + 1
@@ -2846,16 +2971,17 @@ class SettingsTab(tk.Frame):
         host = self._filter_host
         outer = tk.Frame(host["frame"])
         outer.grid(row=FILTER_ORDER.index(code), column=0, sticky="ew", pady=(8, 0))
-        outer.grid_columnconfigure(1, weight=1)
+        outer.grid_columnconfigure(4, weight=1)
         name = tk.Label(outer, text=t(FILTER_NAMES[code]), font=LABEL_FONT, anchor="nw",
                         fg=PALETTE["ai_purple"] if code == "moderator" else PALETTE["text"])
         name.grid(row=0, column=0, sticky="nw", padx=(0, 14), pady=(2, 0))
         body = tk.Frame(outer)
         body.grid(row=0, column=1, sticky="w")
-        note = tk.Label(outer, text="", fg=PALETTE["help_fg"], font=HELP_FONT)
-        note.grid(row=0, column=2, sticky="ne", padx=(8, 14), pady=(2, 0))
+        # Remove straight after the filter's own controls (Ben, 2 Dec 2026: at the far right it could be missed)
         remove = tk.Label(outer, text=t("Remove"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
-        remove.grid(row=0, column=3, sticky="ne", pady=(2, 0))
+        remove.grid(row=0, column=2, sticky="nw", padx=(14, 0), pady=(3, 0))
+        note = tk.Label(outer, text="", fg=PALETTE["help_fg"], font=HELP_FONT, anchor="w")
+        note.grid(row=1, column=1, columnspan=3, sticky="w", pady=(2, 0))   # its own line: a stack's names run long
         remove.bind("<Button-1>", lambda e, c=code: self._filter_remove(c))
         body.filter_code = code
         about = {"consensus": "Consensus", "moderator": "Moderator", "deep": "Deep Cuts"}.get(code)
@@ -2899,6 +3025,7 @@ class SettingsTab(tk.Frame):
                 row["outer"].grid_remove()
             skips, total = self._filter_skips(code)
             row["note"].config(text=t("Not applied to {names}", names=engine.and_list(skips)) if skips else "")
+            row["note"].grid() if skips else row["note"].grid_remove()   # a line of its own only when it says something
 
     def _filter_items(self):
         """+ Add Filter's list: the filters not on. One no source of the playlist has anything for is grey, saying so."""
@@ -3405,11 +3532,11 @@ class SettingsTab(tk.Frame):
         tabs.use_fonts(self)
 
     def _shortcut_section(self, place, button):
-        """Shortcut as a section of its own (2 Nov 2026), open when one is set and closed when none is."""
-        box = section(place, t("Shortcut"), tour.note_for("Shortcut"),
-                      fold=lambda bid=button["id"]: bool((buttons.get(bid) or {}).get("shortcut")))
-        self._page_folds.append(box.refold)
-        self._shortcut_row(box, 0, hotkeys.button_code(button["id"]), N_("Shortcut"), button.get("shortcut") or "")
+        """Shortcut, a plain row (2 Dec 2026: More Options has nothing folding inside it; a folding section before)."""
+        row = tk.Frame(place)
+        row.grid(row=place.grid_size()[1], column=0, sticky="ew", pady=(0, 6))
+        row.section_title = "Shortcut"
+        self._shortcut_row(row, 0, hotkeys.button_code(button["id"]), N_("Shortcut"), button.get("shortcut") or "")
         self.refresh_hotkey_notes()
 
     def _build_filters(self, nb):
@@ -4958,9 +5085,7 @@ class SettingsTab(tk.Frame):
             box = section(pages["tracks"], t("Source"), tour.note_for("Sources"))
             top = self._source_bar(p, box)
             r = self._source_ticks(p, box, top + 1, "SIMILAR_TRACK_SOURCES", TRACK_SOURCE_NAMES, "lastfm,listenbrainz,youtube",
-                                   tracks_changed, "similar", lb_key="LISTENBRAINZ_TRACK_ALGORITHM",
-                                   lb_notes=N_("alltime: from all listening history.\n"
-                                            "recent: roughly the last six months; older songs may find fewer matches."))
+                                   tracks_changed, "similar")   # no alltime/recent box: Recent went (2 Dec 2026)
             start = p.env.get("SIMILAR_TRACK_MIN_AGREEMENT", "2").strip() or "2"
             p.vars["SIMILAR_TRACK_MIN_AGREEMENT"] = tk.StringVar(value="Off" if start in ("0", "1") else start)
             row = self._line(box, r, t("Must agree"), pady=(10, 0))
@@ -5078,6 +5203,7 @@ class SettingsTab(tk.Frame):
             return self._filter_row(code) if owner == getattr(p, "config_index", 0) else tk.Frame(void)
 
         def begin(group, title, help_text=None):
+            where["finished"] = False   # True once it's a part of The Finished Playlist
             if allowed is not None and title not in allowed:
                 parent = void
             else:
@@ -5085,17 +5211,41 @@ class SettingsTab(tk.Frame):
             if fhost is not None and title == t("Deep Cuts"):   # a filter: a row in the Filters section, or out of sight
                 where["box"], where["r"] = (self._filter_row("deep") if parent is not void else tk.Frame(void)), 0
                 return
-            if fhost is not None and title == t("Non-stop") and parent is not void:
-                # The Finished Playlist: a stack's total, then When This Playlist Ends (Non-stop, asked as a question)
-                box = section(parent, t("The Finished Playlist"), help_text)
+            if fhost is not None and title in (t("Non-stop"), t("Drift")) and parent is not void:
+                # The Finished Playlist (2 Dec 2026): a stack's total, Order, If It Comes Up Short (Drift), then
+                # When This Playlist Ends (Non-stop, asked as a question)
+                where["box"], where["r"] = finished("ends" if title == t("Non-stop") else "drift"), 0
+                where["finished"] = True
+                return
+            if fhost is not None and title in (t("Hidden Tracks"), t("If All Else Fails"), t("Run After Building")) \
+                    and parent is not void:   # More Options holds plain rows, nothing folding inside it (Ben, 2 Dec 2026)
+                row = tk.Frame(parent)
+                row.grid(row=0, column=0, sticky="ew", pady=(0, 6))
+                row.grid_columnconfigure(3, weight=1)
+                row.section_title = _english().get(title, title)
+                where["box"], where["r"] = row, 0
+                return
+            where["box"], where["r"] = section(parent, title, help_text, fold=fold_for(group, title)), 0
+            self._page_folds.append(where["box"].refold)
+
+        def finished(part):
+            """
+            The Finished Playlist section, made once for the page under the sources, and its part: "order",
+            "drift" (If It Comes Up Short) or "ends" (When This Playlist Ends), each a frame in that order.
+            """
+            have = getattr(self, "_finished", None)
+            if not have or not have["box"].winfo_exists():
+                box = section(targets.get(t("Non-stop")) or pages[kind], t("The Finished Playlist"), tour.note_for("Non-stop"))
                 total = tk.Label(box, text=self._stack_total(p.button), fg=PALETTE["help_fg"], anchor="w")
                 self._stack_total_label = total
                 if total.cget("text"):
                     total.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 6))
-                where["box"], where["r"] = box, 1
-                return
-            where["box"], where["r"] = section(parent, title, help_text, fold=fold_for(group, title)), 0
-            self._page_folds.append(where["box"].refold)
+                have = self._finished = {"box": box}
+                for n, name in enumerate(("order", "drift", "ends"), start=1):
+                    frame = tk.Frame(box)
+                    frame.grid(row=n, column=0, columnspan=6, sticky="ew")
+                    have[name] = frame
+            return have[part]
 
         def place(widget, pady=4):
             """Puts a label-less row (a tick box and friends) across the box."""
@@ -5147,6 +5297,41 @@ class SettingsTab(tk.Frame):
             if note and p.columns:
                 tk.Label(cell, text=note, fg=PALETTE["help_fg"]).pack(side="left", padx=(10, 0))
             where["r"] += 1
+
+        def order(key, default, values, help_text):
+            """
+            Order (2 Dec 2026): a row of The Finished Playlist on a playlist of one source; a stack comes out
+            shuffled, so there it's kept out of sight. Radio's page and the like keep it where it was.
+            """
+            held = (where["box"], where["r"])
+            if fhost is not None:
+                stacked = len(buttons.configs(p.button)) > 1
+                where["box"], where["r"] = (tk.Frame(void) if stacked or allowed is not None and t("Non-stop") not in allowed
+                                            else finished("order")), 0
+            choice(t("Order"), key, default, values, help_text)
+            if fhost is not None:
+                where["box"], where["r"] = held
+
+        def variety():
+            """
+            Variety (2 Dec 2026): a filter you add on Track Matching, a different pick each build. Being there is
+            being on (yes); Remove sets it back to no. On a page with no Filters rows it's the old Yes or No row.
+            """
+            key = "SIMILAR_TRACK_VARIETY"
+            mine = filter_parent("variety")
+            if mine is None:
+                choice(t("Variety"), key, "no", [N_("yes"), N_("no")], t(VARIETY_HELP))
+                return
+            var = p.vars[key] = tk.StringVar(value=(p.env.get(key) or "no").strip().lower())
+            row = tk.Frame(mine)
+            words = tk.Label(row, text=t("Picked at random from twice as many matches, the closest the most likely."),
+                             fg=PALETTE["help_fg"])
+            words.pack(side="left")
+            help_mark(row, t(VARIETY_HELP), on=words).pack(side="left", padx=(8, 0))
+            row.pack(anchor="w")
+            if getattr(mine, "filter_code", None):
+                self._filter_register("variety", lambda: var.get() in ("yes", "1", "true"),
+                                      lambda on: (var.set("yes" if on else "no"), p.save()))
 
         def seed_line(label, colour, parts, store="config", pady=(8, 0), note=None):
             """
@@ -5233,7 +5418,7 @@ class SettingsTab(tk.Frame):
                 if part == top_words and 0 < i < len(made) - 2:   # From Hits rewords it (25 Nov 2026)
                     p.hit_lines = [h for h in getattr(p, "hit_lines", []) if h["row"].winfo_exists()]
                     p.hit_lines.append({"row": row, "top": word, "pool": made[i + 1][1], "tracks": made[i + 2][1],
-                                        "pick": made[i - 1][2]})
+                                        "pick": made[i - 1][2], "pick_box": made[i - 1][1]})
             return boxes
 
         def review_block(group, lines):
@@ -5250,6 +5435,9 @@ class SettingsTab(tk.Frame):
             same = all(read_env().get(k, "1").strip().lower() not in ("0", "false", "no") for k in keys)
             var = tk.BooleanVar(value=same)
             review["same"][group] = var
+            held = (where["box"], where["r"])
+            if fhost is not None and targets.get(t("Review Mode")) is not None:   # in More Options (2 Dec 2026)
+                where["box"], where["r"] = targets[t("Review Mode")], 0
             box = where["box"]
             tick = ttk.Checkbutton(box, text=t("Review Mode uses the same settings"), variable=var)
             tick.grid(row=where["r"], column=0, columnspan=6, sticky="w", pady=(8, 0))
@@ -5273,6 +5461,8 @@ class SettingsTab(tk.Frame):
                 frame.grid_remove() if on else frame.grid()
             var.trace_add("write", sync)
             frame.grid_remove() if same else frame.grid()
+            if held[0] is not box:
+                where["box"], where["r"] = held
             review["frames"][group] = (var, frame)
             self._review_vars = review   # {"same": {group: tick}, "frames": {group: (tick, box)}}
 
@@ -5288,14 +5478,46 @@ class SettingsTab(tk.Frame):
             var = p.vars[key] = tk.StringVar(value=engine.hits_mode(p.env.get(key, default)))
             lines = [h for h in getattr(p, "hit_lines", []) if h["row"].winfo_exists()]
             mine = filter_parent("hits")
-            if mine is not None:   # Adaptive Selections, a row in the Filters section (1 Dec 2026; in the sentence before)
+            if mine is not None:
+                # Adaptive Selections, a row in the Filters section (1 Dec 2026): a drop-down since 2 Dec 2026 (Ben: the
+                # sentence never changes; the numbers it adapts turn teal while it's on, so the page doesn't jump)
                 host = tk.Frame(mine)
-                button = tabs.hits_button(host, var, command=p.save)
+                labels = {"down": t(HITS_CHOICES["down"]), "both": t(HITS_CHOICES["both"])}
+                shown = tk.StringVar(value=labels["both" if var.get() == "both" else "down"])
+                button = TCombobox(host, textvariable=shown, state="readonly", width=30, values=list(labels.values()))
                 button.pack(side="left")
+                note = tk.Label(host, text="", fg=seed_fg)
+                note.pack(side="left", padx=(10, 0))
+
+                def picked(_e=None):
+                    var.set(next(c for c, label in labels.items() if label == shown.get()))
+                    button.selection_clear()
+                    p.save()
+                button.bind("<<ComboboxSelected>>", picked)
+
+                def colour(*_a):
+                    """The numbers it runs, teal while it's on (the pick and the pool on each line; Top Tracks' Limit To)."""
+                    on = var.get() != "off"
+                    boxes = []
+                    for h in [h for h in getattr(p, "hit_lines", []) if h["row"].winfo_exists()]:
+                        boxes += [h.get("pick_box"), h["pool"]]
+                    if key != "ADAPTIVE_ARTISTS" and getattr(p, "top_count_sb", None) is not None:
+                        boxes.append(p.top_count_sb)
+                    for b in boxes:
+                        if b is not None and b.winfo_exists():
+                            b.config(fg=seed_fg if on else PALETTE["text"])
+                    if on:
+                        shown.set(labels["both" if var.get() == "both" else "down"])
+                    note.config(text=t("It runs the numbers in this colour above.") if on else "")
+                var.trace_add("write", colour)
+                colour()
                 host.pack(anchor="w")
                 if getattr(mine, "filter_code", None):
                     self._filter_register("hits", lambda: var.get() != "off",
                                           lambda on: (var.set("down" if on else "off"), p.save()))
+                help_mark(host, t(tabs.HITS_NOTE), on=button)
+                p.adaptive_tick = button
+                return
             elif key == "ADAPTIVE_ARTISTS" and lines:
                 host = lines[0]["row"]
                 button = tabs.hits_button(host, var, command=p.save)
@@ -5446,22 +5668,30 @@ class SettingsTab(tk.Frame):
             name = f"DRIFT_{group.upper()}"
             frm = "close" if p.env.get(f"{name}_FROM", "spread").strip().lower() == "close" else "spread"
             p.vars[f"{name}_FROM"] = tk.StringVar(value=frm)
-            drift_mode_var = tk.StringVar(value=option_label(DRIFT_MODE_OPTIONS, frm if cfg["on"] else "off"))
+            short = where.get("finished")   # The Finished Playlist asks it as a question (Ben, 2 Dec 2026)
+            opts = SHORT_OPTIONS if short else DRIFT_MODE_OPTIONS
+            drift_mode_var = tk.StringVar(value=option_label(opts, frm if cfg["on"] else "off"))
             top = tk.Frame(box)
-            tk.Label(top, text=t("Drift")).pack(side="left")
-            drift_mode_cb = TCombobox(top, textvariable=drift_mode_var, state="readonly", width=14,
-                                         values=[s for _, s in DRIFT_MODE_OPTIONS])
-            drift_mode_cb.pack(side="left", padx=(6, 0))
+            if short:
+                question = tk.Label(top, text=t("If It Comes Up Short"), font=LABEL_FONT)
+                question.pack(side="left")
+                help_mark(top, note + "\n\n" + t(DRIFT_MODE_HELP), on=question)   # the Drift section's note, and its choices
+            else:
+                tk.Label(top, text=t("Drift")).pack(side="left")
+            drift_mode_cb = TCombobox(top, textvariable=drift_mode_var, state="readonly", width=24 if short else 14,
+                                         values=[s for _, s in opts])
+            drift_mode_cb.pack(side="left", padx=(10 if short else 6, 0))
 
             def mode_chosen(_e=None, cb=drift_mode_cb, var=drift_mode_var, key=f"{name}_FROM", on=on):
                 cb.selection_clear()
-                code = option_code(DRIFT_MODE_OPTIONS, var.get())
+                code = option_code(opts, var.get())
                 on.set(code != "off")
                 if code != "off":
                     p.vars[key].set(code)
                 toggled()
             drift_mode_cb.bind("<<ComboboxSelected>>", mode_chosen)
-            help_mark(top, t(DRIFT_MODE_HELP)).pack(side="left", padx=(8, 0))
+            if not short:
+                help_mark(top, t(DRIFT_MODE_HELP)).pack(side="left", padx=(8, 0))
             place(top, pady=(0, 4))
             if not hasattr(p, "drift_modes"):
                 p.drift_modes = {}
@@ -5557,6 +5787,11 @@ class SettingsTab(tk.Frame):
             p.drift[group] = (on, using, rounds, tuple(cb for cb in (using_cb, rounds_cb, mode_cb, drift_mod_cb)
                                                                 if cb is not None))
             p.drift_src[group] = (mode, mode_row, panel, frames)
+            if short:   # its rows show only while it drifts (sync_drift)
+                if not hasattr(p, "drift_hide"):
+                    p.drift_hide = {}
+                p.drift_hide[group] = ([w for w in (row, dm_row if group != "vibe" else None) if w is not None],
+                                       [w for w in (mode_row, panel, p.drift_warn.get(group)) if w is not None])
 
             def sources_changed(*_):
                 mode_cb.selection_clear()
@@ -5584,6 +5819,8 @@ class SettingsTab(tk.Frame):
                 Tooltip(mod_cb, t(NO_KEY_TEXT), when=lambda: not self._ai_set_up())
                 place(mod_row, pady=(0, 4))
                 p.vibe_mod_cb = mod_cb
+                if short:
+                    p.drift_hide[group][0].append(mod_row)
 
         def deep_cuts(group):
             """The Deep Cuts section: the switch (Off, Spaced or Shuffled) and how much to top up by."""
@@ -5723,6 +5960,10 @@ class SettingsTab(tk.Frame):
                                "time Non-stop adds more, it seeds from the first pick after the original seed, so it stays closer to "
                                "how it started. Keep It Tight doesn't use this."))
             p.nonstop_parts[g] = (body, rest_cb)
+            if ends:
+                if not hasattr(p, "nonstop_hide"):
+                    p.nonstop_hide = set()
+                p.nonstop_hide.add(g)
             if not hasattr(p, "nonstop_reseed"):
                 p.nonstop_reseed = {}
             p.nonstop_reseed[g] = reseed_cb
@@ -5917,10 +6158,11 @@ class SettingsTab(tk.Frame):
         # --- Similar Tracks ---
         if kind == "tracks":
             begin("tracks", t("Playlist Selection"), tour.note_for("Playlist Selection"))
-            current = [t("Find"), ("SIMILAR_TRACK_COUNT", "30", 5, 100), t("tracks, at most"), ("SIMILAR_TRACK_PER_ARTIST", "3", 1, 20),
-                       t("per artist")]
+            # the same words as Artist Matching's (Ben, 2 Dec 2026: one config shape, our defaults make the kinds)
+            current = [t("Limit To"), ("SIMILAR_TRACK_COUNT", "30", 5, 100), t("tracks like the seed track, at most"),
+                       ("SIMILAR_TRACK_PER_ARTIST", "3", 1, 20), t("by one artist")]
             pn = [t("Sample"), ("PN_SAMPLE_TRACKS", "5", 1, 20), t("tracks from Playing Now, take"), ("PN_TRACKS_PER_SAMPLE", "6", 1, 50),
-                  t("similar tracks each, at most"), ("PN_SIMILAR_TRACK_PER_ARTIST", "3", 1, 20), t("per artist")]
+                  t("similar tracks each, at most"), ("PN_SIMILAR_TRACK_PER_ARTIST", "3", 1, 20), t("by one artist")]
             p.seed_boxes["current"] = seed_line(t("When Seed is Current Track"), PALETTE["text"], current, pady=(0, 0),
                                                 note=t(TARGET_HELP) + "\n\n" + t("At most: includes the seed artist. Under Playing "
                                                                                  "Now it counts across the whole new list."))
@@ -5929,18 +6171,11 @@ class SettingsTab(tk.Frame):
                                                note=t("The Play tab's Seed set to Playing Now: a few tracks are picked at random "
                                                       "from the whole list, each from a different artist while there are artists "
                                                       "left, and each in turn finds its share of similar tracks. Standard playlist only."))
-            tk.Frame(where["box"], height=1, bg=PALETTE["section_edge"]).grid(row=where["r"], column=0, columnspan=6,
-                                                                               sticky="ew", pady=(10, 4))
-            where["r"] += 1
-            choice(t("Variety"), "SIMILAR_TRACK_VARIETY", "no", [N_("yes"), N_("no")],
-                   t("Yes: gathers up to twice the matches it needs and picks from them at random, the closest "
-                   "the most likely, so the same seed gives a different playlist each run.\n"
-                   "No: takes the closest matches in order and stops at the number of tracks, so the same "
-                   "seed gives the same playlist."))
-            choice(t("Order"), "SIMILAR_TRACK_ORDER", "shuffled", [N_("shuffled"), N_("similar first")],
-                   t("Similar first keeps the order the sources agreed on, strongest matches first. Under Playing "
-                   "Now, each sampled track's best match comes first, then each one's second best, and so on. "
-                   "Shuffled mixes them up."))
+            variety()   # a filter you add (2 Dec 2026), its own row under the sentence before
+            order("SIMILAR_TRACK_ORDER", "shuffled", [N_("shuffled"), N_("similar first")],
+                  t("Similar first keeps the order the sources agreed on, strongest matches first. Under Playing "
+                    "Now, each sampled track's best match comes first, then each one's second best, and so on. "
+                    "Shuffled mixes them up."))
             recent("tracks")
             tempo("tracks")
             review_block("tracks", [("review_current", t("When Seed is Current Track"), current),
@@ -5955,9 +6190,13 @@ class SettingsTab(tk.Frame):
         # --- Artist's Top Tracks ---
         if kind == "top":
             begin("top", t("Playlist Selection"), tour.note_for("Playlist Selection"))
-            spin(t("Number of tracks (1-20)"), "TOP_TRACKS_COUNT", "10", 1, 20, t(TOP_TARGET_HELP))
-            choice(t("Order"), "TOP_TRACKS_ORDER", "popular", [N_("popular"), N_("reverse"), N_("random")],
-                   t("popular: most played first\nreverse: least played first\nrandom: shuffled"))
+            # a sentence like the other kinds' (2 Dec 2026; "Number of tracks (1-20)" and Order rows before)
+            p.seed_boxes["current"] = seed_line(t("From the Seed's Artist"), PALETTE["text"],
+                                                [t("Limit To"), ("TOP_TRACKS_COUNT", "10", 1, 20), t("of the artist's top tracks")],
+                                                pady=(0, 0), note=t(TOP_TARGET_HELP))
+            p.top_count_sb = p.seed_boxes["current"]["TOP_TRACKS_COUNT"]
+            order("TOP_TRACKS_ORDER", "popular", [N_("popular"), N_("reverse"), N_("random")],
+                  t("popular: most played first\nreverse: least played first\nrandom: shuffled"))
             adaptive("ADAPTIVE_TOP")
             recent("top")
             review_block("top", [("review_current", t("Review Mode"), [t("Number of tracks"), ("TOP_TRACKS_COUNT", "10", 1, 20)])])

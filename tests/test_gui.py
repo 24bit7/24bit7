@@ -969,7 +969,7 @@ def test_profile_save_change_and_load_back(app, ui, monkeypatch):
     assert env["SIMILAR_TRACK_COUNT"] == "25" and env["PLAY_BEHAVIOUR"] == "review"
     assert env["THEME"] == "light" and env["ANTHROPIC_API_KEY"] == "sk-new", "machine settings untouched"
     row = app.engine.db().execute("SELECT value FROM meta WHERE key='play_mix'").fetchone()
-    assert row and row[0] == '{"rows": [1]}', "Add Playlist rows come back"
+    assert row and json.loads(row[0])["rows"] == [1], "Add Playlist rows come back (with what playmix keeps beside them)"
     assert app.engine.SIMILAR_TRACK_COUNT == 25, "the running settings follow"
     assert not os.path.isfile(profiles.PENDING) and not profiles.changed()
 

@@ -1,7 +1,7 @@
 """
 Select From Hits on the playlist page (Ben, 25 Nov 2026, as drawn; a tick called Most Played until then, Use
-Adaptive Selections until 23 Nov, Ben, 12 Nov 2026). A click-through, Off, ↓ and ↕, at the end of Similar Artists'
-and Radio's first Playlist Selection sentence, ↓ by default; the sentence says what it does ("pick [5] of each
+Adaptive Selections until 23 Nov, Ben, 12 Nov 2026). A click-through, Off, ↓ and ↕, at the end of Radio's
+first Playlist Selection sentence; on a playlist's page a drop-down in its Filters row since 2 Dec 2026, ↓ by default; the sentence says what it does ("pick [5] of each
 artist's hits, fewer if they have fewer, up to 8 if they have plenty"), the pool's box going while it's on. Saved
 into the config like its other settings. Not on Similar Tracks, which picks no artist's top tracks; on Artist's
 Top Tracks on a row of its own, off by default.
@@ -21,29 +21,21 @@ def setting(name, key):
     return (b.get("settings") or {}).get(key)
 
 
-def test_down_by_default_at_the_end_of_the_sentence_which_it_rewords(app, ui):
+def test_down_by_default_as_a_row_of_filters_the_sentence_unchanged(app, ui):
+    """
+    Since 2 Dec 2026 (Ben: the rewording made the box jump) it's a drop-down in its Filters row: the sentence keeps
+    its words and its boxes, and the numbers it runs are drawn in the Seed colour while it's on.
+    """
+    import tabs
     s = ui.settings
     pick_button(ui, "Similar Artists")
     ui.pump(0.4)
     p = s._button_page
-    button = p.adaptive_tick
     line = p.hit_lines[0]
-    assert button.cget("text") == "Select From Hits ↓", "down by default, as Most Played was on"
-    assert button.master is line["row"], "in the sentence, at its end"
-    assert line["top"].cget("text") == "of each artist's hits, fewer if they have fewer."
-    assert not line["pool"].winfo_manager(), "the pool's box goes: the hits are the pool"
-    button._step(1)
-    ui.pump(0.3)
-    assert button.cget("text") == "Select From Hits ↕"
-    pick = int(line["pick"].get())
-    assert line["top"].cget("text") == (f"of each artist's hits, fewer if they have fewer, up to "
-                                        f"{-(-pick * 3 // 2)} if they have plenty.")
-    assert setting("Similar Artists", "ADAPTIVE_ARTISTS") == "both"
-    button._step(1)
-    ui.pump(0.3)
-    assert button.cget("text") == "Select From Hits: Off"
-    assert line["top"].cget("text") == "of each artist's top" and line["pool"].winfo_manager(), "as before"
-    assert setting("Similar Artists", "ADAPTIVE_ARTISTS") == "off"
+    assert p.adaptive_tick.get().startswith("↓"), "down by default, as Most Played was on"
+    assert line["top"].cget("text") == "of each artist's top" and line["pool"].winfo_manager(), "the sentence as it is"
+    teal = tabs.seed_colour("dark" if app.engine.THEME == "dark" else "light")
+    assert str(line["pool"].cget("fg")) == teal and str(line["pick_box"].cget("fg")) == teal
     pick_button(ui, "Similar Tracks")
     ui.pump(0.4)
     assert getattr(s._button_page, "adaptive_tick", None) is None, "Similar Tracks picks no artist's top tracks"
@@ -62,12 +54,15 @@ def test_radio_has_it_too(app, ui):
 
 def test_artists_top_tracks_has_it_off(app, ui):
     """On Artist's Top Tracks (Ben, 23 Nov 2026): off by default, so Top 15 still means fifteen; saved."""
+    import tabs
     s = ui.settings
     pick_button(ui, "Artist's Top Tracks")
     ui.pump(0.4)
-    button = s._button_page.adaptive_tick
-    assert button.cget("text") == "Select From Hits: Off"
-    button._step(1)
+    assert setting("Artist's Top Tracks", "ADAPTIVE_TOP") in (None, "off")
+    assert "hits" not in [c for c, row in s._filter_host["rows"].items() if row["outer"].winfo_manager()]
+    s._filter_add("hits")
     ui.pump(0.3)
     assert setting("Artist's Top Tracks", "ADAPTIVE_TOP") == "down"
+    teal = tabs.seed_colour("dark" if app.engine.THEME == "dark" else "light")
+    assert str(s._button_page.top_count_sb.cget("fg")) == teal, "Limit To is the number it runs"
     assert not ui.errors, ui.errors[0]

@@ -37,8 +37,11 @@ def test_a_blank_slates_page_adds_its_first_config_and_can_lose_it_again(app, ui
     new, _ = buttons.add_from_choice(("new", None))
     s.show_playlist(new["id"])
     ui.pump(0.5)
-    assert "No config yet: add one below." in shown_labels(s._button_right)
-    assert "Kind" not in labels(s._button_inner) and s._button_page is None
+    assert "No source yet: choose a Kind below." in shown_labels(s._button_right)
+    # Kind and Source start blank (Ben, 2 Dec 2026): Source waits on the Kind, Playlist Selection on the Source
+    shown = shown_labels(s._button_inner)
+    assert "Kind" in shown and "Choose a Kind first   ▾" in shown and s._button_page is None, shown
+    assert s._blank_kind.get() == "Choose a Kind"
     s._config_add(buttons.get(new["id"]), "tracks")
     ui.pump(0.5)
     texts = [t_ for child in s._button_inner.winfo_children()[1:] for t_ in labels(child)]   # the page below its header

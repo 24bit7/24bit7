@@ -154,3 +154,31 @@ def test_a_stack_builds_every_source_under_the_first_sources_library_filters(app
     buttons.set_filters(b["id"], [f["id"]], 0)   # as an older page could leave it: the second source on the Main Filter
     buttons.run(buttons.get(b["id"]), report=app.Lines(), seed_info=app.engine.typed_seed_info("The Beatles", "Something"))
     assert len(seen) == 2 and seen[0] == seen[1] and f["id"] in seen[0], seen
+
+
+def test_a_source_added_from_the_page_starts_blank_and_builds_honestly(app):
+    """Ben, 2 Dec 2026: Kind and Source start blank. Until one is chosen, a build uses the fallback and says why."""
+    import buttons
+    b = stack(app, "artists")
+    b = buttons.add_config(b["id"], "tracks", blank_source=True)
+    new = buttons.configs(b)[1]
+    assert new["settings"]["SIMILAR_TRACK_SOURCES"] == "" and not buttons.source_chosen(new)
+    assert buttons.source_chosen(buttons.configs(b)[0])
+    del app.printed[:]
+    used = app.engine.sources_from_settings([], "SIMILAR_TRACK_SOURCES")
+    assert len(used) == 1 and app.printed.has("a source still to choose"), app.printed.text()
+
+
+def test_a_kind_changed_keeps_a_source_that_suits_and_the_playlists_filters(app):
+    """Changing a source's Kind starts its settings again, but the playlist's one set of filters stays."""
+    import buttons
+    b = stack(app, "artists", "tracks")
+    b = buttons.set_whole(b["id"], {"SKIP_PLAYED_{G}": "1", "SKIP_PLAYED_{G}_DAYS": "9", "MATCH_TEMPO_{G}": "strict"})
+    index = next(i for i, c in enumerate(buttons.configs(b)) if c["kind"] == "tracks")
+    b = buttons.set_config_kind(b["id"], index, "artists", source="listenbrainz")
+    changed = buttons.configs(b)[index]
+    assert changed["kind"] == "artists" and changed["settings"]["SIMILAR_SOURCES"] == "listenbrainz"
+    assert changed["settings"]["SKIP_PLAYED_ARTISTS_DAYS"] == "9", "the filters are the playlist's, not the source's"
+    assert changed["settings"]["MATCH_TEMPO_ARTISTS"] == "strict"
+    b = buttons.set_config_kind(b["id"], index, "top", source="")
+    assert not buttons.source_chosen(buttons.configs(b)[index]), "a Source that doesn't suit the new Kind goes blank"
