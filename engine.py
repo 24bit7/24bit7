@@ -331,6 +331,24 @@ INNER_CIRCLE = {"artists": (False, 3, 2, False, 10), "tracks": (False, 3, 2, Fal
 COMBINE_TRACE = None   # while a playlist of two or more configs builds: [(config index, keys sent)]; see buttons.run
 COMBINE_INDEX = 0      # which config is building
 HOSTS_PLAYED = False   # a later config of a mix whose first is Artist's Top Tracks: the seed artist's own are played
+# A source stack (Ben, 2 Dec 2026: "count across the whole stack"): while a later source builds, artist key -> tracks
+# the earlier sources already gave, so "at most N by one artist" means the whole playlist, not each tab. None alone.
+STACK_PER = None
+
+
+def stack_per():
+    """The per-artist counts a build starts from: the earlier sources' in a stack, else none."""
+    return dict(STACK_PER or {})
+
+
+def stack_counts(keys):
+    """Artist key (as tagged in the library) -> how many of these tracks are theirs."""
+    out = {}
+    for k in keys:
+        owner = owner_key("", k)
+        if owner:
+            out[owner] = out.get(owner, 0) + 1
+    return out
 
 PROFILE_KEYS = {
     "sources": ["SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "LISTENBRAINZ_ALGORITHM", "SIMILAR_TRACK_SOURCES",
@@ -971,7 +989,7 @@ FIRST_RUN = False   # True when this launch created a fresh .env (new install)
 # Track Matching as shipped (Ben, 2 Dec 2026, "Yes, make that the default"): ListenBrainz and YouTube, neither
 # needing a key, with no agreement needed (the songs both name still come first). Measured on 62 of his seed
 # tracks against Last.fm: a median of 26 owned to its 19 (research_notes/mix_measurement_2026-12-01/).
-SHIPPED_TRACK_SOURCES = "listenbrainz,youtube"
+SHIPPED_TRACK_SOURCES = "listenbrainz"   # the shipped playlist adds YouTube as a tab of its own (buttons.SHIPPED_TRACK_STACK)
 SHIPPED_TRACK_AGREE = 1
 
 DEFAULT_ENV = """# 24bit7 settings. Edit through the app's Settings tab (recommended) or here.
@@ -1005,14 +1023,14 @@ OLLAMA_MODEL=
 # Recommendation sources (comma-separated: lastfm, listenbrainz, deezer, tidal, ai, youtube)
 # youtube is for SIMILAR_SOURCES only and needs no key.
 # A fresh install finds similar artists with Last.fm (built-in key), and similar
-# tracks with ListenBrainz and YouTube, neither needing a key.
+# tracks with ListenBrainz and YouTube, a tab each, neither needing a key.
 SIMILAR_SOURCES=lastfm
 TOP_TRACK_SOURCES=deezer
 LISTENBRAINZ_ALGORITHM=alltime
 # How many similar-artist sources must agree on an artist (1 = off, up to 5)
 SIMILAR_MIN_AGREEMENT=1
 # Similar Tracks sources (lastfm, listenbrainz, youtube, ai) and how many must agree on a track
-SIMILAR_TRACK_SOURCES=listenbrainz,youtube
+SIMILAR_TRACK_SOURCES=listenbrainz
 SIMILAR_TRACK_MIN_AGREEMENT=1
 LISTENBRAINZ_TRACK_ALGORITHM=alltime
 
@@ -5214,7 +5232,8 @@ def pick_top_tracks_for_artist(artist, session_id, suggested_by, report=print,
         report("    " + t("No top tracks returned for {artist}.", artist=artist))
         return [], 0
     names, pick, _used = select_from_hits(artist, names, pick, report, exclude_track=exclude_track)
-    if not names:
+    pick -= (STACK_PER or {}).get(artist_key(artist), 0)   # a stack: what the earlier sources gave them counts
+    if not names or pick <= 0:
         return [], 0
     tempo = current_tempo() if defer is None else None
     if tempo is not None:
@@ -8070,10 +8089,10 @@ def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, see
         ahead = (wanted or len(songs)) * (1 if output_is_tidal() else 2)
         prefetch_youtube_ids([(a, name) for a, name, _ in songs[:ahead]])
 
-    keys, per, checked = [], {}, set()
+    keys, per, checked = [], stack_per(), set()   # a stack's earlier sources count too (2 Dec 2026)
     if first_key:
         keys.append(first_key)
-        per[artist_key(seeds[0])] = 1
+        per[artist_key(seeds[0])] = per.get(artist_key(seeds[0]), 0) + 1
         drift.per[artist_key(seeds[0])] = 1
     pool, pool_keys, pool_per = [], set(), dict(per)   # pool: (artist, title, key, sources, owner), best first
     for artist, title, seed in songs:
@@ -8740,7 +8759,7 @@ def _similar_tracks_from_playing_now(report, seed_info, rows, figs):
     extra = moderator_extra(target)   # with the Moderator on, a few extra, so its removals are replaced
     extra_each = -(-extra // len(samples)) if extra else 0
 
-    keys, per, groups, labels = [], {}, [], []
+    keys, per, groups, labels = [], stack_per(), [], []   # a stack's earlier sources count too
     checked = {(artist_key(a), clean_name(tval)) for a, tval in samples}
     owed = 0
     ic_on = INNER_CIRCLE["tracks"][0]
@@ -8923,10 +8942,10 @@ def create_similar_tracks_playlist(report=print, seed_info=None, playing_now=Fal
         ahead = target + target // 5 + 2 if output_is_tidal() else target * 2
         prefetch_youtube_ids([p for p, _ in candidates[:ahead]])
 
-    keys, per, checked = [], {}, set()
+    keys, per, checked = [], stack_per(), set()   # a stack's earlier sources count too (2 Dec 2026)
     if first_key:
         keys.append(first_key)
-        per[artist_key(seeds[0])] = 1
+        per[artist_key(seeds[0])] = per.get(artist_key(seeds[0]), 0) + 1
         drift.per[artist_key(seeds[0])] = 1
     need = 1 if ic_on else max(1, min(SIMILAR_TRACK_MIN_AGREEMENT, len(responding)))   # the circle has agreed already
     # Variety on: collect up to VARIETY_POOL times what's wanted (and per artist), then pick

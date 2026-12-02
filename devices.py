@@ -216,7 +216,7 @@ def own_for(device_id, phrase):
         return b
     made = buttons.blank(own_name(name_of(device_id), phrase), PHRASE_KINDS[phrase])
     made["device"] = str(device_id)
-    made["settings"] = buttons.shipped_settings(PHRASE_KINDS[phrase])
+    buttons.ship(made)   # Track Matching as its two tabs
     items = buttons.load()
     items.append(made)
     buttons.save(items)
@@ -237,7 +237,7 @@ def reset_own(device_id, phrase):
         if b["id"] == own["id"]:
             for key in ("kind", "filters", "main_filter", "stack", "configs", "mix", "subtitle"):
                 b[key] = fresh[key]
-            b["settings"] = buttons.shipped_settings(kind)
+            buttons.ship(b)
     buttons.save(items)
     return buttons.get(own["id"])
 

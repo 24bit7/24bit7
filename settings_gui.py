@@ -140,6 +140,10 @@ FILTER_SWITCH = {"hits":"ADAPTIVE_{G}", "tempo": "MATCH_TEMPO_{G}", "deep": "DEE
                  "consensus": "INNER_CIRCLE_{G}", "moderator": "AI_MODERATOR_{G}"}
 # A source picked on its own that a filter has nothing to work on: Deezer Radio and YouTube's queue give songs,
 # so there are no top tracks to choose between and no list of artists for a circle; the queue plays as it comes
+# Variety is Track Matching's (Ben, 2 Dec 2026: "rather than not applied, it should just not be there"): Artist
+# Matching already picks at random from each artist's top tracks, and Deezer Radio from twice as many as wanted, so
+# + Add Filter offers it only while a Track Matching source is in the playlist, and its row never says Not applied.
+FILTER_ALWAYS_ELSEWHERE = {"variety"}
 FILTER_NOT_FOR = {"hits": ("deezer_radio", "youtube"), "consensus": ("deezer_radio", "youtube"), "tempo": ("youtube",)}
 SEVERAL = "several"   # the Source list's last entry: more than one source, ticked, with Must agree
 SOURCE_ORDER = ["deezer", "deezer_radio", "listenbrainz", "youtube", "ai", "tidal", "lastfm"]   # as the list shows them
@@ -3069,6 +3073,8 @@ class SettingsTab(tk.Frame):
             else:
                 row["outer"].grid_remove()
             skips, total = self._filter_skips(code)
+            if code in FILTER_ALWAYS_ELSEWHERE:
+                skips = []   # the other sources already do it: nothing to say
             row["note"].config(text=t("Not applied to {names}", names=engine.and_list(skips)) if skips else "")
             row["note"].grid() if skips else row["note"].grid_remove()   # a line of its own only when it says something
 
@@ -3079,6 +3085,8 @@ class SettingsTab(tk.Frame):
             if self._filter_on(code):
                 continue
             skips, total = self._filter_skips(code)
+            if code in FILTER_ALWAYS_ELSEWHERE and (code not in host["ui"] or len(skips) >= total):
+                continue   # not offered at all where no source needs it (Ben, 2 Dec 2026)
             if code not in host["ui"] or len(skips) >= total:
                 items.append((code, t(FILTER_NAMES[code]), t("Not for {names}.", names=engine.and_list(skips)) if skips
                               else t("Not for this playlist's sources."), "off"))
@@ -3144,21 +3152,18 @@ class SettingsTab(tk.Frame):
             return filters.tick_name(f) + ("" if f.get("on") else "   " + t("(off)"))
         line = tk.Frame(holder)
         line.pack(anchor="w")
-        label = tk.Label(line, text=t("Use Main Filter"), font=LABEL_FONT)
+        label = tk.Label(line, text=t("Use Global Filters"), font=LABEL_FONT)   # renamed from Main Filter (Ben, 2 Dec 2026)
         label.pack(side="left", padx=(0, 10))
-        help_mark(line, t("Yes: this playlist builds under the Main Filter, the filters with In Main Filter ticked "
-                          "under Settings > Filters, so one change there reaches every playlist. No: it has "
-                          "filters of its own, ticked on the line below, and the Main Filter doesn't apply to it."),
+        help_mark(line, t("Yes: this playlist builds under the Global Filters, the filters with In Global Filters "
+                          "ticked under Settings > Global Filters, so one change there reaches every playlist. No: it "
+                          "has filters of its own, ticked on the line below, and the Global Filters don't apply to it."),
                   on=label)
         var = tk.StringVar(value=t("Yes") if uses else t("No"))
         choice = TCombobox(line, textvariable=var, values=[t("Yes"), t("No")], state="readonly", width=5)
         choice.pack(side="left")
         choice.bind("<<ComboboxSelected>>", lambda e, n=n: self._use_main_changed(n, var.get() == t("Yes")))
         holder.use_main, holder.choice = var, choice   # held while the line shows; the tests pick it
-        if uses:
-            names = [filters.tick_name(f) + ("" if f.get("on") else " " + t("(off)")) for f in items if f.get("every")]
-            tk.Label(line, text=", ".join(names) if names else t("Nothing is in the Main Filter yet."),
-                     fg=PALETTE["help_fg"]).pack(side="left", padx=(12, 0))
+        if uses:   # the line alone: no list of what's in them beside it (Ben, 2 Dec 2026)
             return
         ticks = tk.Frame(holder)
         ticks.pack(anchor="w", pady=(8, 0))
@@ -3606,7 +3611,7 @@ class SettingsTab(tk.Frame):
         a filter's Only pick from may read JRiver's playlists.
         """
         outer = tk.Frame(nb)
-        nb.add(outer, text=t("Filters"))
+        nb.add(outer, text=t("Global Filters"))   # Filters until 2 Dec 2026 (Ben: "to make it clearer")
         self._filters_outer, self._filter_win = outer, None
         outer.bind("<Map>", lambda e: self._filters_shown() if e.widget is outer else None)
 
@@ -3630,8 +3635,8 @@ class SettingsTab(tk.Frame):
 
         box = section(left, t("Your Filters"),
                       t("Filters narrow the playlists 24bit7 builds, Drift and what Non-stop adds included. A filter "
-                        "with In Main Filter ticked is part of the Main Filter, which every playlist uses until it's "
-                        "given filters of its own on its page (Use Main Filter: No). Where several apply, a track "
+                        "with In Global Filters ticked is one of the Global Filters, which every playlist uses until "
+                        "it's given filters of its own on its page (Use Global Filters: No). Where several apply, a track "
                         "must pass them all. Albums, songs, shuffles and JRiver playlists asked for by voice play "
                         "as asked."))
         self._filter_list = tk.Listbox(box, height=8, width=30, activestyle="none", exportselection=False,
@@ -3682,8 +3687,8 @@ class SettingsTab(tk.Frame):
         if not lb.winfo_exists():
             return
         lb.delete(0, "end")
-        for item in self._filters:   # "Stereo only   (Main)", "Long Tracks   (Main, off)", "Country"
-            tag = {(True, True): t("(Main)"), (True, False): t("(Main, off)"), (False, False): t("(off)")}.get(
+        for item in self._filters:   # "Stereo only   (Global)", "Long Tracks   (Global, off)", "Country"
+            tag = {(True, True): t("(Global)"), (True, False): t("(Global, off)"), (False, False): t("(off)")}.get(
                 (bool(item.get("every")), bool(item.get("on"))), "")
             lb.insert("end", item["name"] + ("   " + tag if tag else ""))
         if self._filter_i is not None and self._filter_i < len(self._filters):
@@ -3727,13 +3732,13 @@ class SettingsTab(tk.Frame):
             item["every"] = every.get()
             self._filter_save()
             self._filter_fill_editor()
-        ttk.Checkbutton(row, text=t("In Main Filter"), variable=every, command=every_toggled).pack(side="left",
-                                                                                                  padx=(24, 0))
-        help_mark(row, t("Ticked, the filter is part of the Main Filter, which every playlist uses unless it has "
-                         "filters of its own (Use Main Filter: No on its page).")).pack(side="left", padx=(8, 0))
+        ttk.Checkbutton(row, text=t("In Global Filters"), variable=every, command=every_toggled).pack(side="left",
+                                                                                                     padx=(24, 0))
+        help_mark(row, t("Ticked, the filter is one of the Global Filters, which every playlist uses unless it has "
+                         "filters of its own (Use Global Filters: No on its page).")).pack(side="left", padx=(8, 0))
         parts = filters.used_by(item["id"])
         tk.Label(box, text=(t("Used by: {names}", names=", ".join(parts)) if parts else
-                            t("Not used yet. Tick In Main Filter, or tick it on a playlist that has filters of its own.")),
+                            t("Not used yet. Tick In Global Filters, or tick it on a playlist that has filters of its own.")),
                  fg=PALETTE["help_fg"], font=HELP_FONT, wraplength=scaled(box, 560), justify="left").grid(
             row=1, column=0, sticky="w", pady=(8, 0))
 

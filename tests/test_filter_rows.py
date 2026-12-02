@@ -35,11 +35,10 @@ def test_a_filter_is_a_row_while_it_is_on_and_add_filter_lists_the_rest(app, ui)
     pick_button(ui, "Plain")
     s = ui.settings
     ui.pump(0.3)
-    assert shown(s) == [], "nothing on: no rows, just the Main Filter line and + Add Filter"
+    assert shown(s) == [], "nothing on: no rows, just the Use Global Filters line and + Add Filter"
     assert s._filter_host["add"].cget("text") == "+ Add Filter"
     items = offered(s)
-    assert list(items) == ["hits", "tempo", "deep", "variety", "skip", "consensus", "moderator"]
-    assert items["variety"][2] == "off", "Variety is Track Matching's"
+    assert list(items) == ["hits", "tempo", "deep", "skip", "consensus", "moderator"],         "Variety is Track Matching's: not offered at all where Artist Matching already varies (2 Dec 2026)"
     assert items["tempo"] == ("Match Tempo", "Keep near the tempo of the seed.", "")
     assert items["hits"][0] == "Adaptive Selections" and items["moderator"][2] == "ai"
     s._filter_add("tempo")
@@ -93,6 +92,10 @@ def test_a_stacks_filter_reaches_every_source_and_says_which_it_passes_by(app, u
     assert first["ADAPTIVE_ARTISTS"] == radio["ADAPTIVE_ARTISTS"] == "down" and "ADAPTIVE_TRACKS" not in tracks
     rows = s._filter_host["rows"]
     assert rows["tempo"]["note"].cget("text") == "", "Match Tempo suits all three"
+    assert "variety" in offered(s), "a Track Matching source is in the stack"
+    s._filter_add("variety")
+    ui.pump(0.3)
+    assert rows["variety"]["note"].cget("text") == "", "never Not applied: the other sources vary already"
     note = rows["hits"]["note"].cget("text")
     assert note.startswith("Not applied to ") and "Deezer Radio" in note and "Track Matching" in note, note
     assert len([code for code in rows]) == len(set(rows)), "one row a filter, whatever the number of sources"

@@ -80,7 +80,7 @@ def test_playlists_tab_replaces_sources_playlist_and_filters(app, ui):
     s = buttons_page(ui)
     titles = tab_titles(settings_pane(ui))
     assert "Playlist Settings" in titles and not {"Sources", "Playlist", "Buttons", "Playlists", "Zones"} & set(titles), titles
-    assert titles.index("Filters") == titles.index("Other") - 1, "Filters is a tab again (20 Nov 2026), before Other"
+    assert titles.index("Global Filters") == titles.index("Other") - 1, "Filters is a tab again (20 Nov 2026), before Other"
     assert "Devices" in titles, "folded into Playlist Settings on 2 Nov 2026, its own tab again on 5 Nov 2026"
     assert s._button_names() == ["Similar Artists", "Similar Tracks", "Artist's Top Tracks", "Artist + Guests", "Consensus", "AI Playlist"]
     assert s._button_id == s._buttons[0]["id"] and s._button_page.button["name"] == "Similar Artists"
@@ -350,7 +350,7 @@ def test_the_playing_now_line_and_review_tick_are_only_on_the_standard_button(ap
 
 
 def test_use_main_filter_on_the_page_and_edit_filters_goes_to_the_filters_tab(app, ui):
-    """Ben, 20 Nov 2026: one line, Use Main Filter, Yes by default; No shows a line of ticks, the playlist's own."""
+    """Ben, 20 Nov 2026: one line, Use Global Filters, Yes by default; No shows a line of ticks, the playlist's own."""
     import buttons
     import filters
     f = filters.blank("Stereo")
@@ -360,8 +360,8 @@ def test_use_main_filter_on_the_page_and_edit_filters_goes_to_the_filters_tab(ap
 
     def ticks():
         return [w for w in walk(s._button_filter_row) if isinstance(w, ttk.Checkbutton)]
-    assert "Use Main Filter" in labels(s._button_filter_row) and s._button_filter_row.use_main.get() == "Yes"
-    assert not ticks() and "Nothing is in the Main Filter yet." in labels(s._button_filter_row)
+    assert "Use Global Filters" in labels(s._button_filter_row) and s._button_filter_row.use_main.get() == "Yes"
+    assert not ticks() and labels(s._button_filter_row) == ["Use Global Filters"], "the line alone (Ben, 2 Dec 2026)"
     s._button_filter_row.use_main.set("No")
     s._button_filter_row.choice.event_generate("<<ComboboxSelected>>")
     ui.pump(0.3)

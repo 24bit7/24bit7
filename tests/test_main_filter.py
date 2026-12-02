@@ -1,6 +1,6 @@
 """
 The Main Filter (Ben, 20 Nov 2026): one set of filters for every playlist, since setting them on each playlist
-was a pain. A filter is In Main Filter or not; each config of a playlist uses the Main Filter (the default) or
+was a pain. A filter is In Global Filters or not; each config of a playlist uses the Main Filter (the default) or
 its own ticks, and on its own ticks the Main Filter doesn't apply to it at all. A build with no playlist behind
 it (Blend, Embellish) runs under the Main Filter.
 
@@ -104,7 +104,7 @@ def test_a_stack_builds_under_the_main_filter_or_the_playlists_own(app, monkeypa
     assert filters.used_by(other) == ["Artist + Guests"]
     used = filters.used_by(main)
     on_main = sum(1 for b in buttons.load() if any(filters.MAIN in l for l in lists(b)))
-    assert used == [f"the Main Filter ({on_main} playlists)"], "how many playlists that is, and not the one on its own ticks"
+    assert used == [f"the Global Filters ({on_main} playlists)"], "how many playlists that is, and not the one on its own ticks"
 
 
 def test_the_upgrade_takes_every_playlist_filters_as_the_main_filter(app):

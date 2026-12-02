@@ -827,8 +827,8 @@ def _adopt_main_filter(items):
             if x["id"] in common:
                 x["every"] = True
         filter_store.save(held)
-        engine.print(t("Note: now in the Main Filter: {names} (ticked on every playlist). A playlist uses the Main "
-                       "Filter unless it's given filters of its own.",
+        engine.print(t("Note: now in the Global Filters: {names} (ticked on every playlist). A playlist uses the "
+                       "Global Filters unless it's given filters of its own.",
                        names=", ".join(x["name"] for x in held if x["id"] in common)))
     save(items)
     return items
@@ -1137,6 +1137,30 @@ def shipped_settings(kind):
     if kind == "top":
         settings.update(SHIPPED_TOP)
     return settings
+
+
+# Track Matching as shipped (Ben, 2 Dec 2026: "there should be no difference between track matching and artist
+# matching, it's just how they're configured"): one source a tab, ListenBrainz then YouTube, each half the playlist,
+# so thirty in all. The per-artist limit counts across both (engine.STACK_PER). (source, Limit To)
+SHIPPED_TRACK_STACK = (("listenbrainz", "15"), ("youtube", "15"))
+
+
+def ship_tracks(b):
+    """A Track Matching playlist laid out as shipped: a tab per source in SHIPPED_TRACK_STACK, on its own settings."""
+    base = dict(b.get("settings") or template_settings("tracks"))
+    tabs = [dict(base, SIMILAR_TRACK_SOURCES=code, SIMILAR_TRACK_MIN_AGREEMENT="1", SIMILAR_TRACK_COUNT=count)
+            for code, count in SHIPPED_TRACK_STACK]
+    b["settings"] = tabs[0]
+    b["configs"] = [{"kind": "tracks", "settings": s} for s in tabs[1:]]
+    b["mix"] = tidy_mix(b.get("mix"), len(tabs))
+    return b
+
+
+def ship(b):
+    """A playlist (a device's Own Settings) set as 24bit7 ships its kind: Track Matching as its two tabs."""
+    b["settings"], b["configs"] = shipped_settings(b["kind"]), []
+    b["mix"] = mix_default()
+    return ship_tracks(b) if b["kind"] == "tracks" else b
 
 
 def radio_settings(base=None):
@@ -1498,6 +1522,9 @@ def arrange_shipped(items):
         items.insert(at, ready_made_button("radio", by_std))
     if "tracks" in by_std:
         by_std["tracks"]["name"] = t(SHIPPED_TRACKS_NAME)
+        mine = by_std["tracks"]["settings"].get("SIMILAR_TRACK_SOURCES", engine.SHIPPED_TRACK_SOURCES)
+        if mine.strip().lower() == engine.SHIPPED_TRACK_SOURCES:   # as shipped: a tab a source (2 Dec 2026);
+            ship_tracks(by_std["tracks"])                            # someone's own sources from before stay as they are
     for kind, title in SHIPPED_TITLES.items():
         if kind in by_std:
             by_std[kind]["subtitle"] = t(title)
@@ -1537,6 +1564,7 @@ def restore_standard():
         if b["standard"] not in have_std:
             if b["standard"] == "tracks":
                 b["name"] = t(SHIPPED_TRACKS_NAME)
+                ship_tracks(b)
             back.append(b)
     bases = {k: next((b for b in items + back if b.get("standard") == k), None) for k in KIND_NAMES}
     back += [ready_made_button(r["key"], bases) for r in READY_MADE
@@ -1802,11 +1830,13 @@ def _run_mix(button, cfgs, report, seed_info, extra_filters, options):
                 for key in ("theme", "count", "if_short", "prompt", "check"):
                     opts.pop(key, None)
             engine.HOSTS_PLAYED = bool(i) and cfgs[0]["kind"] == "top"
+            # "at most N by one artist" counts across the whole stack (Ben, 2 Dec 2026): what's gone out so far
+            engine.STACK_PER = engine.stack_counts(k for _, ks in engine.COMBINE_TRACE for k in ks) if i else None
             try:
                 _run_one(button, cfg["kind"], settings, cfgs[0].get("filters") or [], report, seed_info, None,
                          extra_filters, opts)   # one list of library filters for the stack: the first source's
             finally:
-                engine.HOSTS_PLAYED = False
+                engine.HOSTS_PLAYED, engine.STACK_PER = False, None
         by_config = {}
         for i, keys in engine.COMBINE_TRACE:
             by_config.setdefault(i, []).extend(keys)

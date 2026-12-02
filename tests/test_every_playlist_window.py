@@ -1,7 +1,7 @@
 """
-Settings > Filters (a tab again, 20 Nov 2026; Edit Filters was a window from 2 Nov) with In Main Filter (Every
+Settings > Filters (a tab again, 20 Nov 2026; Edit Filters was a window from 2 Nov) with In Global Filters (Every
 playlist, 5 Nov, before it): a tick beside On; Skipped Tracks shows what it leaves out in place of rules and can't
-be deleted; a playlist that uses the Main Filter names what's in it beside Use Main Filter.
+be deleted; a playlist that uses the Main Filter names what's in it beside Use Global Filters.
 """
 
 from tkinter import ttk
@@ -29,7 +29,7 @@ def test_every_playlist_tick_and_skipped_tracks_in_edit_filters(app, ui, monkeyp
     ui.pump(0.2)
     texts = labels(win)
     assert "What It Leaves Out" in texts and "Rules" not in texts and "Only pick from" not in texts
-    assert any(x.startswith("Used by: the Main Filter (") and x.endswith(" playlists)") for x in texts), texts
+    assert any(x.startswith("Used by: the Global Filters (") and x.endswith(" playlists)") for x in texts), texts
     told = []
     monkeypatch.setattr(messagebox, "showinfo", lambda *a, **k: told.append(a[1]))
     s._filter_delete()
@@ -38,15 +38,15 @@ def test_every_playlist_tick_and_skipped_tracks_in_edit_filters(app, ui, monkeyp
     s._filter_fill_editor()
     ui.pump(0.2)
     assert "Every playlist" not in checks(win), "the tick has its new name"
-    checks(win)["In Main Filter"].invoke()
+    checks(win)["In Global Filters"].invoke()
     ui.pump(0.3)
     assert next(x for x in filters.load() if x["id"] == f["id"])["every"] is True
-    assert any(x.startswith("Used by: the Main Filter (") for x in labels(win))
-    assert "Stereo   (Main)" in s._filter_list.get(0, "end") and "Skipped Tracks   (Main, off)" in s._filter_list.get(0, "end")
-    pick_button(ui, "Artist + Guests")   # back on its page: the Main Filter it uses is named beside Use Main Filter
+    assert any(x.startswith("Used by: the Global Filters (") for x in labels(win))
+    assert "Stereo   (Global)" in s._filter_list.get(0, "end") and "Skipped Tracks   (Global, off)" in s._filter_list.get(0, "end")
+    pick_button(ui, "Artist + Guests")   # back on its page: Use Global Filters alone, nothing named beside it (2 Dec 2026)
     ui.pump(0.3)
     row = labels(s._button_filter_row)
-    assert "Use Main Filter" in row and any("Stereo" in x and "Skipped Tracks (off)" in x for x in row), row
+    assert "Use Global Filters" in row and not any("Stereo" in x or "Skipped Tracks" in x for x in row), row
     assert not checks(s._button_filter_row), "no ticks while it uses the Main Filter"
     assert not ui.errors, ui.errors[0]
 
@@ -127,7 +127,7 @@ def test_filters_is_a_settings_tab_and_edit_filters_goes_to_it(app, ui):
     s = ui.settings
     titles = [s._pane.tab(i, "text") for i in range(len(s._pane.tabs()))] if hasattr(s._pane, "tabs") else None
     if titles is not None:
-        assert titles.index("Filters") == titles.index("Other") - 1, titles
+        assert titles.index("Global Filters") == titles.index("Other") - 1, titles
     assert not [w for w in s.winfo_toplevel().winfo_children() if isinstance(w, tk.Toplevel) and w.winfo_viewable()
                 and w.title() == "Edit Filters"]
     buttons.set_use_main(p.button["id"], False)

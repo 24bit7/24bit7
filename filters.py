@@ -187,7 +187,7 @@ def used_by(filter_id):
         on_main += any(MAIN in cfg["filters"] for cfg in cfgs)
     if next((x for x in load() if x["id"] == filter_id and x.get("every")), None):
         # "the Main Filter (14 playlists)", then any playlist on its own ticks that has it ticked too
-        out.append(tn("the Main Filter ({count} playlist)", "the Main Filter ({count} playlists)", on_main))
+        out.append(tn("the Global Filters ({count} playlist)", "the Global Filters ({count} playlists)", on_main))
     for b, cfgs in held:
         for i, cfg in enumerate(cfgs):
             if MAIN not in cfg["filters"] and filter_id in cfg["filters"]:
