@@ -31,7 +31,7 @@ def app_dir():
 
 
 APP_DIR = app_dir()
-VERSION = "1.46.0"
+VERSION = "1.46.1"
 
 
 def git_branch(folder):
@@ -981,8 +981,8 @@ FIRST_RUN = False   # True when this launch created a fresh .env (new install)
 # tracks against Last.fm: a median of 26 owned to its 19 (research_notes/mix_measurement_2026-12-01/).
 SHIPPED_TRACK_SOURCES = "listenbrainz"   # the shipped playlist adds YouTube as a tab of its own (buttons.SHIPPED_TRACK_STACK)
 SHIPPED_TRACK_AGREE = 1
-# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio and ListenBrainz, a
-# tab each (buttons.SHIPPED_ARTIST_STACK), neither needing a key. The setting on its own, as Radio, Embellish and
+# Artist Matching as shipped: Deezer Radio alone, needing no key (buttons.SHIPPED_ARTIST_STACK; 1.46.0 stacked
+# ListenBrainz with it, dropped in 1.46.1, Ben, 2 Dec 2026). The setting on its own, as Radio, Embellish and
 # a new playlist read it, is ListenBrainz (Ben, 1 Dec 2026: "ListenBrainz is the default").
 SHIPPED_ARTIST_SOURCES = "listenbrainz"
 

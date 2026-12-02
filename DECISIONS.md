@@ -642,3 +642,6 @@ Ben, 1 Dec: a source that can't be asked is greyed, with a note that always show
 
 **2 Dec 2026: A Drift round reads past the artists already used.**
 Found chasing a test that failed about one run in twelve (tests/test_engine.py::test_drift_runs_when_short). A Drift round asked each seed for as many similar artists as the build's artist count, then dropped those already in the playlist, so a seed whose closest artists were all used (likely, as they're all like the same first seed) added nothing and Drift finished short. It now reads deeper by the number already used (sixty at most) and takes that many fresh ones. No setting; Drift just finds what was always on the list.
+
+**2 Dec 2026: Similar Artists ships as Deezer Radio alone (1.46.1).**
+1.46.0 shipped Deezer Radio for 42 stacked with ListenBrainz for 12. Ben, the same evening: he'd meant Deezer Radio on its own. ListenBrainz all time names what a seed's fans also play, so the big names come in whatever the sound (Arctic Monkeys 17th for Foo Fighters, the night's never pair), and Deezer Radio alone stays on the shelf. A playlist still holding 1.46.0's two tabs exactly as laid down (a ListenBrainz tab the same as the Deezer Radio tab but for source and count) keeps Deezer Radio alone once, said in the console; anything the listener changed stays. Track Matching stays ListenBrainz and YouTube.

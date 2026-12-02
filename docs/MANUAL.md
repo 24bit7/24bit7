@@ -40,7 +40,7 @@ To run from source instead, you need Python 3.10 or newer. Run `pip install -r r
 
 ### The first run
 
-24bit7 opens on Settings and says hello once. Nothing needs a key to start: Similar Artists starts on Deezer Radio and ListenBrainz, Track Matching on ListenBrainz and YouTube Music, and Artist's Top Tracks on Deezer. A free ListenBrainz token under **Settings > Keys** is well worth adding, as Select From Hits needs it. Each key has a **?** button with the steps for getting it.
+24bit7 opens on Settings and says hello once. Nothing needs a key to start: Similar Artists starts on Deezer Radio, Track Matching on ListenBrainz and YouTube Music, and Artist's Top Tracks on Deezer. A free ListenBrainz token under **Settings > Keys** is well worth adding, as Select From Hits needs it. Each key has a **?** button with the steps for getting it.
 
 24bit7 came with a Last.fm key built in until 1.46.0. From December 2026 Last.fm's API only answers keys on a Pro account, so the built-in key is gone. If you have a Pro account, put your own key in and Last.fm works as before. If not, the first time 1.46.0 starts it moves any playlist that relied on Last.fm onto sources that need no key, and says so once in the console: see [Sources and your data](#sources-and-your-data).
 
@@ -378,7 +378,7 @@ On a standard playlist that reviews (Artist Matching, Track Matching and Artist'
 
 Each source finds its own number of tracks, and the playlist is what they add up to: **The Finished Playlist** shows the total. They come out shuffled together, with the artists spread out and nothing twice. The filters, what happens when the playlist ends and the rest of the page are the whole playlist's. Drift runs from the first source that has it, and Non-stop carries on as the first source. One source on its own is the same box without tabs.
 
-The **Similar Artists** playlist ships as a stack of two: **Deezer Radio** (Limit To 42) and **ListenBrainz** (Limit To 12). **Track Matching** ships as **ListenBrainz** and **YouTube Music**, fifteen each. "At most so many by one artist" counts across the whole stack, so the second source never doubles up an artist the first already gave its share.
+The **Similar Artists** playlist ships as **Deezer Radio** alone (Limit To 42). **Track Matching** ships as a stack of two: **ListenBrainz** and **YouTube Music**, fifteen each. "At most so many by one artist" counts across the whole stack, so the second source never doubles up an artist the first already gave its share.
 
 Until 1.46.0 a playlist could have several configs and a **Mix** section to combine them (Shuffle, Append or Alternate with a Pattern, Drift From, Continue As). A config is now a source, and a stack is always shuffled together. A playlist that used Append or Alternate keeps all its sources and comes out shuffled; the console says which, once, at the upgrade. The shipped **Artist + Guests**, the only playlist that alternated, is deleted at the upgrade, also said once; a playlist of your own with that name stays.
 

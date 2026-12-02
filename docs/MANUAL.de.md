@@ -42,7 +42,7 @@ Um stattdessen aus dem Quellcode zu starten, brauchst du Python 3.10 oder neuer.
 
 ### Der erste Start
 
-24bit7 öffnet mit den Einstellungen und sagt einmal Hallo. Zum Start braucht nichts einen Schlüssel: Ähnliche Künstler beginnt mit Deezer Radio und ListenBrainz, Titel-Abgleich mit ListenBrainz und YouTube Music, Top-Titel des Künstlers mit Deezer. Ein kostenloses ListenBrainz-Token unter **Einstellungen > Schlüssel** lohnt sich sehr, denn Select From Hits braucht es. Jeder Schlüssel hat einen **?**-Knopf mit den Schritten, wie du ihn bekommst.
+24bit7 öffnet mit den Einstellungen und sagt einmal Hallo. Zum Start braucht nichts einen Schlüssel: Ähnliche Künstler beginnt mit Deezer Radio, Titel-Abgleich mit ListenBrainz und YouTube Music, Top-Titel des Künstlers mit Deezer. Ein kostenloses ListenBrainz-Token unter **Einstellungen > Schlüssel** lohnt sich sehr, denn Select From Hits braucht es. Jeder Schlüssel hat einen **?**-Knopf mit den Schritten, wie du ihn bekommst.
 
 Bis 1.46.0 brachte 24bit7 einen Last.fm-Schlüssel mit. Seit Dezember 2026 beantwortet die API von Last.fm nur noch Schlüssel eines Pro-Kontos, daher ist der mitgelieferte Schlüssel weg. Hast du ein Pro-Konto, trag deinen eigenen Schlüssel ein, und Last.fm funktioniert wie zuvor. Wenn nicht, stellt 1.46.0 beim ersten Start jede Playlist, die auf Last.fm angewiesen war, auf Quellen um, die keinen Schlüssel brauchen, und sagt es einmal in der Konsole: siehe [Quellen und deine Daten](#quellen-und-deine-daten).
 
@@ -381,7 +381,7 @@ Bei einer Standard-Playlist mit Review (Künstler-Abgleich, Titel-Abgleich und T
 
 Jede Quelle findet ihre eigene Zahl an Titeln, und die Playlist ist, was zusammenkommt: **Die fertige Playlist** zeigt die Summe. Sie kommen zusammen gemischt heraus, die Künstler verteilt und nichts doppelt. Die Filter, was passiert, wenn die Playlist endet, und der Rest der Seite gelten für die ganze Playlist. Drift läuft von der ersten Quelle aus, die es hat, und Non-stop macht als die erste Quelle weiter. Eine einzelne Quelle ist derselbe Kasten ohne Tabs.
 
-Die Playlist **Ähnliche Künstler** kommt als Stapel aus zweien: **Deezer Radio** (Höchstens 42) und **ListenBrainz** (Höchstens 12). **Titel-Abgleich** kommt als **ListenBrainz** und **YouTube Music**, je fünfzehn. "Höchstens so viele von einem Künstler" zählt über den ganzen Stapel, sodass die zweite Quelle keinen Künstler doppelt bringt, der seinen Anteil von der ersten schon hat.
+Die Playlist **Ähnliche Künstler** kommt mit **Deezer Radio** allein (Höchstens 42). **Titel-Abgleich** kommt als Stapel aus zweien: **ListenBrainz** und **YouTube Music**, je fünfzehn. "Höchstens so viele von einem Künstler" zählt über den ganzen Stapel, sodass die zweite Quelle keinen Künstler doppelt bringt, der seinen Anteil von der ersten schon hat.
 
 Bis 1.46.0 konnte eine Playlist mehrere Configs und einen Abschnitt **Mix** haben, der sie verband (Mischen, Anhängen oder Abwechseln mit einem Muster, Drift von, Weiter als). Eine Config ist jetzt eine Quelle, und ein Stapel wird immer gemischt. Eine Playlist mit Anhängen oder Abwechseln behält alle ihre Quellen und kommt gemischt heraus; die Konsole sagt einmal beim Aktualisieren, welche. Das mitgelieferte **Artist + Guests**, die einzige Playlist, die abwechselte, wird beim Aktualisieren gelöscht, ebenfalls einmal gesagt; eine eigene Playlist mit diesem Namen bleibt.
 

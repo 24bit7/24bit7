@@ -64,5 +64,5 @@ def test_a_devices_tracks_like_this_and_its_reset_are_the_two_tabs(app):
     buttons.set_config_kind(own["id"], 0, "artists")
     assert tabs_of(devices.reset_own("amzn1.ask.device.ECHO", "tracks_like")) == SHIPPED
     assert [c["settings"]["SIMILAR_SOURCES"] for c in buttons.configs(
-        devices.own_for("amzn1.ask.device.ECHO", "music_like"))] == ["deezer_radio", "listenbrainz"], \
-        "Artist Matching: its own two tabs (test_shipped_artist_matching)"
+        devices.own_for("amzn1.ask.device.ECHO", "music_like"))] == ["deezer_radio"], \
+        "Artist Matching: Deezer Radio alone (test_shipped_artist_matching)"

@@ -895,6 +895,48 @@ def _drop_retired(items):
     return items
 
 
+RADIO_ALONE_KEY = "radio_alone"   # meta: 1.46.1's look for 1.46.0's two shipped tabs has been made
+
+
+def _is_146_stack(b):
+    """Artist Matching as 1.46.0 laid it down: Deezer Radio, then a ListenBrainz tab the same but for source and count."""
+    cfgs = configs(b)
+    if len(cfgs) != 2 or any(c["kind"] != "artists" for c in cfgs):
+        return False
+    first, second = (dict(c["settings"]) for c in cfgs)
+    if first.get("SIMILAR_SOURCES") != "deezer_radio" or second.get("SIMILAR_SOURCES") != "listenbrainz":
+        return False
+    for s in (first, second):
+        s.pop("SIMILAR_SOURCES", None)
+        s.pop("SIMILAR_ARTIST_TRACK_COUNT", None)
+    return first == second
+
+
+def _radio_alone(items, fresh=False):
+    """
+    2 Dec 2026, 1.46.1 (Ben: "I wanted to ship Deezer on its own for Similar Artists"). 1.46.0 shipped Artist
+    Matching as Deezer Radio stacked with ListenBrainz, and gave the same two tabs to any playlist that had asked
+    Last.fm alone. Once: a playlist still holding exactly those two tabs keeps Deezer Radio alone, said in one
+    line. Any change of the listener's own (another source, a different figure on one tab) leaves it as it is.
+    """
+    con = engine.db()
+    if con.execute("SELECT 1 FROM meta WHERE key=?", (RADIO_ALONE_KEY,)).fetchone():
+        return items
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (RADIO_ALONE_KEY,))
+    con.commit()
+    if fresh:
+        return items
+    changed = [b for b in items if b.get("kind") == "artists" and _is_146_stack(b)]
+    for b in changed:
+        b["configs"] = []
+        b["mix"] = tidy_mix(b.get("mix"), 1)
+    if changed:
+        save(items)
+        engine.print(t("Note: Similar Artists now ships as Deezer Radio alone, so the ListenBrainz tab 24bit7 added "
+                       "has gone from {names}.", names=engine.and_list([b["name"] for b in changed])))
+    return items
+
+
 def load():
     """Every button, in the order shown. The first call ever makes them from today's settings."""
     items = _stored()
@@ -902,7 +944,7 @@ def load():
     if fresh:
         upgrade()
         items = _stored() or []
-    items = _drop_retired(_retire_simple(items, fresh=fresh))
+    items = _radio_alone(_drop_retired(_retire_simple(items, fresh=fresh)), fresh=fresh)
     return settle(_adopt_stack(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
         _rename_shipped(items))))))))
 
@@ -1158,11 +1200,11 @@ def ship_tracks(b):
     return b
 
 
-# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio at its own Limit To,
-# 42 (Ben, 17:39: "No, Deezer 42"), which reaches furthest and owns most, then ListenBrainz for twelve, which knows
-# the big names; neither needs a key. Measured 1 Dec 2026 on 111 of his seed artists
-# (research_notes/mix_measurement_2026-12-01/). (source, Limit To)
-SHIPPED_ARTIST_STACK = (("deezer_radio", str(engine.DEEZER_RADIO_TRACKS)), ("listenbrainz", "12"))
+# Artist Matching as shipped: Deezer Radio alone at its own Limit To, 42 (Ben, 2 Dec 2026, 21:25: "I wanted to ship
+# Deezer on its own for Similar Artists"; 21:26: "Deezer Radio alone at 42"). It reaches furthest and owns most and
+# needs no key. 1.46.0 shipped it stacked with ListenBrainz for twelve (_radio_alone undoes that once). Measured
+# 1 Dec 2026 on 111 of his seed artists (research_notes/mix_measurement_2026-12-01/). (source, Limit To)
+SHIPPED_ARTIST_STACK = (("deezer_radio", str(engine.DEEZER_RADIO_TRACKS)),)
 SHIPPED_PER = 30   # the Limit To a single source ships with, which the shipped tabs' figures are shared out from
 
 

@@ -113,7 +113,7 @@ def test_reset_to_default_puts_the_own_settings_back_as_shipped(app):
     assert changed["kind"] == "tracks" and changed["subtitle"] == "Mine"
     back = devices.reset_own(ECHO, "music_like")
     assert back["id"] == own["id"] and back["name"] == "Kitchen Echo: Music like", "same playlist, same name"
-    assert back["kind"] == "artists" and back["subtitle"] == "" and len(back["configs"]) == 1, "the shipped two tabs"
+    assert back["kind"] == "artists" and back["subtitle"] == "" and len(back["configs"]) == 0, "Deezer Radio alone, as shipped (1.46.1)"
     assert back["settings"] == buttons.ship(dict(back))["settings"]
     assert devices.own_for(ECHO, "music_like")["id"] == own["id"]
 

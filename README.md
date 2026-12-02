@@ -275,7 +275,7 @@ Every response from every source is cached in a local SQLite database with a con
 | Anthropic (Claude) | AI-suggested similar artists and tracks, AI Playlist, Moderator, Console Query | Yes (paid, pennies per run) | Every suggestion is verified against Deezer before it is trusted. The moderator uses Claude Haiku, a fraction of a penny per playlist. |
 | OpenAI, Google Gemini or Ollama | The same, in place of Anthropic (Settings > Keys > AI) | OpenAI and Gemini: yes (paid). Ollama: none, it runs on your PC | Untested so far; reports welcome. Console Query isn't available with Ollama. |
 
-Choose a source on each playlist's page, or stack several. Deezer, Deezer Radio, ListenBrainz and YouTube Music need no keys, so 24bit7 works out of the box: Similar Artists ships as Deezer Radio and ListenBrainz, Track Matching as ListenBrainz and YouTube Music.
+Choose a source on each playlist's page, or stack several. Deezer, Deezer Radio, ListenBrainz and YouTube Music need no keys, so 24bit7 works out of the box: Similar Artists ships as Deezer Radio, Track Matching as ListenBrainz and YouTube Music.
 
 Not sure which to choose? **Source Info** on a playlist's page says what each source gives, is good at and needs, and **Test My Sources**, under Settings > Other, tests every source against your own library, overall and genre by genre.
 
@@ -308,6 +308,10 @@ Your keys and history live in two files next to the exe: `.env` (settings and ke
 All settings live in a `.env` file next to the app. The Settings tab is the intended way to edit it, but it is plain text if you prefer.
 
 ---
+
+## What's new in 1.46.1
+
+- **Similar Artists ships as Deezer Radio alone** (42 tracks), not stacked with ListenBrainz, which brings in the big names a seed's fans also play. A 1.46.0 playlist still holding the two tabs as shipped keeps Deezer Radio alone, said once in the console.
 
 ## What's new in 1.46.0
 

@@ -1,8 +1,9 @@
 """
-Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): a tab for Deezer Radio, Limit To
-forty-two (Ben, 17:39: "No, Deezer 42"), and a tab for ListenBrainz, Limit To twelve, neither needing a key. Before it a fresh install asked Last.fm
-alone, and Last.fm's API now needs Pro. The setting on its own (Radio, Embellish, a new playlist) is ListenBrainz.
-Radio and Consensus need artists, not songs, so they never take Deezer Radio from it.
+Artist Matching as shipped: Deezer Radio alone, Limit To forty-two, needing no key (Ben, 2 Dec 2026, 21:26:
+"Deezer Radio alone at 42"). 1.46.0 stacked a ListenBrainz tab of twelve under it, which lets the big names in (the
+Arctic Monkeys test); 1.46.1 takes that tab off once where it's still exactly as shipped. Before 1.46.0 a fresh
+install asked Last.fm alone, and Last.fm's API now needs Pro. The setting on its own (Radio, Embellish, a new
+playlist) is ListenBrainz. Radio and Consensus need artists, not songs, so they never take Deezer Radio from it.
 """
 
 from test_shipped_track_matching import env_lines
@@ -15,7 +16,7 @@ def tabs_of(b):
             for c in buttons.configs(b)]
 
 
-SHIPPED = [("artists", "deezer_radio", "42", "1"), ("artists", "listenbrainz", "12", "1")]
+SHIPPED = [("artists", "deezer_radio", "42", "1")]
 
 
 def test_a_fresh_env_asks_listenbrainz_with_no_key(app):
@@ -93,8 +94,45 @@ def test_a_devices_music_like_and_its_reset_are_the_two_tabs(app):
     assert tabs_of(devices.reset_own("amzn1.ask.device.ECHO", "music_like")) == SHIPPED
 
 
+def as_146(app):
+    """The standard Similar Artists as 1.46.0 shipped it: Deezer Radio 42, then the same settings on ListenBrainz 12."""
+    import buttons
+    items = buttons.load()
+    artists = next(b for b in items if b.get("standard") == "artists")
+    artists["settings"].update(SIMILAR_SOURCES="deezer_radio", SIMILAR_ARTIST_TRACK_COUNT="42",
+                               SIMILAR_MIN_AGREEMENT="1", SIMILAR_ARTIST_TRACK_LIMIT="1")
+    artists["configs"] = [{"kind": "artists", "filters": list(artists.get("filters") or []),
+                           "settings": dict(artists["settings"], SIMILAR_SOURCES="listenbrainz",
+                                            SIMILAR_ARTIST_TRACK_COUNT="12")}]
+    artists["mix"] = buttons.tidy_mix(artists.get("mix"), 2)
+    buttons.save(items)
+    app.engine.db().execute("DELETE FROM meta WHERE key=?", (buttons.RADIO_ALONE_KEY,))
+    return artists["id"]
+
+
+def test_a_146_stack_as_shipped_keeps_deezer_radio_alone_once(app, capsys):
+    """Guard (1.46.1, Ben, 2 Dec 2026, 21:25: "I wanted to ship Deezer on its own for Similar Artists")."""
+    import buttons
+    sid = as_146(app)
+    capsys.readouterr()
+    assert tabs_of(buttons.get(sid)) == SHIPPED
+    assert "ListenBrainz tab 24bit7 added has gone" in capsys.readouterr().out
+    buttons.load()
+    assert "ListenBrainz tab" not in capsys.readouterr().out, "once"
+
+
+def test_a_stack_the_listener_changed_stays(app):
+    import buttons
+    sid = as_146(app)
+    items = buttons._stored()
+    b = next(x for x in items if x["id"] == sid)
+    b["configs"][0]["settings"]["TRACKS_PER_ARTIST_PICK"] = "4"   # their own figure on the ListenBrainz tab
+    buttons.save(items)
+    assert [x[1] for x in tabs_of(buttons.get(sid))] == ["deezer_radio", "listenbrainz"]
+
+
 def test_the_shipped_stack_builds_from_both(app):
-    """One build of the shipped two tabs: Deezer Radio's songs and ListenBrainz's artists, nothing twice."""
+    """One build of Similar Artists as shipped: Deezer Radio's songs alone, nothing twice, ListenBrainz not asked."""
     import buttons
     import library
     library.load()
@@ -107,4 +145,4 @@ def test_the_shipped_stack_builds_from_both(app):
     sent = app.jriver.zone("Speakers").playlist
     assert sent and len(sent) == len(set(sent)), r.text()
     assert [c for c in app.web.calls if c[0] == "deezer" and c[1].endswith("/radio")], "Deezer Radio was asked"
-    assert [c for c in app.web.calls if c[0] == "listenbrainz" and "similar-artists" in c[1]], "ListenBrainz was asked"
+    assert not [c for c in app.web.calls if c[0] == "listenbrainz" and "similar-artists" in c[1]], "no ListenBrainz tab"
