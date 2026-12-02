@@ -31,7 +31,7 @@ def app_dir():
 
 
 APP_DIR = app_dir()
-VERSION = "1.45.4"
+VERSION = "1.46.0"
 
 
 def git_branch(folder):
@@ -697,7 +697,7 @@ def load_settings():
     OLLAMA_MODEL = (os.getenv("OLLAMA_MODEL") or "").strip()
 
     SIMILAR_SOURCES = [x.strip().lower() for x in os.getenv("SIMILAR_SOURCES", SHIPPED_ARTIST_SOURCES).split(",") if x.strip()]
-    TOP_TRACK_SOURCES = [x.strip().lower() for x in os.getenv("TOP_TRACK_SOURCES", "lastfm").split(",") if x.strip()]
+    TOP_TRACK_SOURCES = [x.strip().lower() for x in os.getenv("TOP_TRACK_SOURCES", "deezer").split(",") if x.strip()]
     LISTENBRAINZ_ALGORITHM_SETTING = os.getenv("LISTENBRAINZ_ALGORITHM", "alltime").strip().lower()
     # Discover search sites. DIGITAL_STORES replaced the single DIGITAL_STORE in
     # 1.1.0; an old .env with only DIGITAL_STORE is carried over.

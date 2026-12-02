@@ -2,7 +2,7 @@
 
 **Perfect playlists and music discovery for JRiver Media Center.**
 
-If you host your whole music library locally in JRiver, you get bit-perfect playback and none of the discovery. Streaming services will happily tell you what to play next; JRiver will not. 24bit7 fills that gap, using recommendation data from Last.fm, ListenBrainz, Deezer, YouTube Music and an AI model, matched against the music you already own.
+If you host your whole music library locally in JRiver, you get bit-perfect playback and none of the discovery. Streaming services will happily tell you what to play next; JRiver will not. 24bit7 fills that gap, using recommendation data from Deezer, ListenBrainz, YouTube Music, Tidal and an AI model, matched against the music you already own. None of it needs a paid account.
 
 [![Watch the 24bit7 demo](https://img.youtube.com/vi/_7KZt4paaGY/hqdefault.jpg)](https://youtu.be/_7KZt4paaGY)
 
@@ -27,14 +27,13 @@ A row of playlists on the **Play** tab, three to start with, two of them with a 
 | Action | What you get |
 |---|---|
 | **Similar Artists** | A playlist built from artists similar to the seed, blended from whichever sources you have enabled. Each artist (the seed included) contributes a random pick from its top tracks, so the same seed gives a different playlist every run. Its arrow opens a menu: Artist Matching (the button itself), then the three below. |
-| **Track Matching** | In Similar Artists' menu. A playlist of tracks like the seed track, suggested track by track by Last.fm, ListenBrainz, YouTube Music and, if you tick it, AI, and blended, so a playlist follows the song rather than the artist's reputation. |
+| **Track Matching** | In Similar Artists' menu. A playlist of tracks like the seed track, suggested track by track by ListenBrainz and YouTube Music (or Tidal, or AI), stacked, so a playlist follows the song rather than the artist's reputation. |
 | **Consensus** | In Similar Artists' menu. The seed's three closest artists, then only the artists their own lists agree on. Tight, and sometimes short, which the console says. It's Artist Matching with Consensus on. |
-| **Artist + Guests** | In Similar Artists' menu. Twelve of the artist's top tracks, two at a time, with one track from a close similar artist you own between them. It's Artist's Top Tracks and Artist Matching alternating two to one, and you can build the same yourself. |
 | **Artist's Top Tracks** | Fifteen of the artist's most popular tracks that you actually own, in random order (its menu calls the button Top 15, Random). From the Search tab it needs only the artist. |
 | **Top 10, Best First** and **Top 10, Best Last** | In Artist's Top Tracks' menu: the ten most popular, best first, or the same ten with the least popular first. |
 | **AI Playlist** | Type a mood or scene, pick More tracks like the song that's playing, or pick one of three AI suggestions, and the AI picks a playlist to match from your library. |
-| **Radio** | No seed: a station of what you listen to, made from your plays and the sources' genres, each station with pillar artists. Each round is Consensus over a few pillars, and it plays on all evening. A playlist of its own kind, so it drags, deletes and comes back like the others. Its page sets how many stations there are, renames them, and holds one set of settings for every Radio button. The arrow lists the stations, to split, join back or add as buttons. |
-| **+** and right-click | **+** opens the Add a Playlist window: **From Existing** (every playlist, the devices' own included: Add or Create Copy puts a copy on the row), **From Template** (the four kinds as shipped, Artist + Guests, Consensus or a Top 10, on the row at once) or **New** (a blank slate: its page opens under Settings > Playlist Settings with the name box ready, and + Add a Config says what it builds). Right-click a playlist to rename, duplicate, move or delete it; hold one to drag it along the row, the others moving aside as you go, onto the Settings or Delete pill that appears over the console (or Use Its Settings, while More Options is open), or over another playlist for a moment to nest it there: the other's button grows an arrow and a menu, runs the row you make its default, and every page has a Title in Menu for how its row reads in a menu. Each playlist is a whole recipe: one or more configs (a way of finding tracks, with its sources, counts and Moderator), Drift, Deep Cuts, Non-stop, filters and shortcut. |
+| **Radio** | No seed: a station of what you listen to, made from your plays and MusicBrainz's genres, each station with pillar artists, your own most played. Each round is Consensus over a few pillars, and it plays on all evening. A playlist of its own kind, so it drags, deletes and comes back like the others. Its page sets how many stations there are, renames them, and holds one set of settings for every Radio button. The arrow lists the stations, to split, join back or add as buttons. |
+| **+** and right-click | **+** opens the Add a Playlist window: **From Existing** (every playlist, the devices' own included: Add or Create Copy puts a copy on the row), **From Template** (the four kinds as shipped, Consensus or a Top 10, on the row at once) or **New** (a blank slate: its page opens under Settings > Playlist Settings with the name box ready, and choosing a Kind and a Source says what it builds). Right-click a playlist to rename, duplicate, move or delete it; hold one to drag it along the row, the others moving aside as you go, onto the Settings or Delete pill that appears over the console (or Use Its Settings, while More Options is open), or over another playlist for a moment to nest it there: the other's button grows an arrow and a menu, runs the row you make its default, and every page has a Title in Menu for how its row reads in a menu. Each playlist is a whole recipe: one source or several stacked (each a Kind and where its suggestions come from, with its counts), its filters, what happens when it comes up short or ends, and a shortcut. |
 | **More Options** | Opens a row underneath with **Seed** (Current Track or Playing Now), **Mode** (Play or Review), then **Moderator**, **Deep Cuts** and **Non-stop**, which override every playlist's own settings while the row is open (closed, each playlist's page decides), **Show Credits** (producer, engineer and other credits for the current album, from Discogs; not offered from the Search tab, which has no album to look up), **Top-Up** (the next playlist goes into what's left of Playing Now instead of replacing it), **+ Add JRiver Playlist** (see below) and a **?** that switches the hover notes on. It remembers whether it's open. |
 
 **Output**, to the right of the Zone line, decides where the finished playlist goes: **Same zone** (the default: the zone you seeded from), any JRiver zone by name, or **YouTube**, which opens it in your browser as an instant playlist. The **Zone** dropdown on the Now Playing tab picks which zone you seed from.
@@ -42,7 +41,7 @@ A row of playlists on the **Play** tab, three to start with, two of them with a 
 Two supporting tabs:
 
 - **Discover** lists every track a run looked for, whether it was found (hit) or not (miss), filterable by session and searchable across all fields. Select a row and every site you have ticked has its own button along the bottom: one click, one browser tab. Stores (Bandcamp, Qobuz, Bleep, Beatport and more) and YouTube search for the artist and track; reference sites (Wikipedia, Discogs, AllMusic, MusicBrainz) search for the artist, so you can browse the discography. If your favourite site is missing, add up to three of your own under Settings > Discover. Misses are one click from purchase. **Label** finds who released the selected track and opens the label on Bandcamp (see below). Tick any rows (or Select all) and **Create YouTube playlist** opens them in your browser as one playlist, so you can hear the misses before you buy; **Create Tidal Playlist** puts them in your Tidal playlist called 24bit7 instead. **Clear all** empties the history, and **Clear selected** removes just the ticked rows; both ask first.
-- **Settings** holds all keys and preferences, in boxed sections; rest the pointer on a setting's title for its explanation. **Playlist Settings** lists your playlist buttons, and **Devices** each Alexa device's playlists, with one page per playlist: in Simple, one config with its sources, Playlist Selection and filters; in Advanced, every section, open when it's on, with a Take a Tour that walks through them. Changes save immediately and the running app picks them up without a restart.
+- **Settings** holds all keys and preferences, in boxed sections; rest the pointer on a setting's title for its explanation. **Playlist Settings** lists your playlist buttons, and **Devices** what each Alexa device runs, with one page per playlist: Source and Playlist Selection, Filters with + Add Filter, The Finished Playlist and More Options. Changes save immediately and the running app picks them up without a restart.
 
 ---
 
@@ -58,15 +57,15 @@ Two supporting tabs:
 
 Each enabled source returns a ranked list of similar artists. 24bit7 merges them with position weighting: an artist near the top of one list scores well, an artist appearing on several lists scores better. It fetches deeper than it needs and trims the result, so the final list reflects agreement between sources rather than the quirks of any one of them.
 
-With more than one source enabled, **Must agree** (in a playlist's config) sets how many of them have to suggest an artist before it is used: Off, 2, 3 and so on, up to the number of sources ticked. Higher means a smoother playlist with fewer wildcards, but less chance of discovering something new. If too few artists clear the bar, 24bit7 relaxes it one step at a time, never below 2, and says so in the log. Session-based recommenders in particular will offer whatever else their listeners had on that day, and this is what keeps that noise out of the playlist.
+With Several Sources chosen, **Must agree** (on a playlist's page) sets how many of them have to suggest an artist before it is used: Off, 2, 3 and so on, up to the number of sources ticked. Higher means a smoother playlist with fewer wildcards, but less chance of discovering something new. If too few artists clear the bar, 24bit7 relaxes it one step at a time, never below 2, and says so in the log. Session-based recommenders in particular will offer whatever else their listeners had on that day, and this is what keeps that noise out of the playlist.
 
 ### Track Matching
 
 Similar Artists asks "who sounds like this artist?". Track Matching asks "what sounds like this song?", which follows the mood of the seed far more closely: two songs by the same artist lead to different places.
 
-- **Five sources**, each ticked in a playlist's config: Last.fm (track similarity from listening data), ListenBrainz (similar recordings, with a choice of all-time or roughly the last six months), Tidal (its similar tracks), YouTube Music (its up next queue) and, optionally, AI (picks from the AI you choose under Settings > Keys > AI, using a little of your credit per build, or nothing with Ollama). ListenBrainz and YouTube Music need no key.
+- **Its sources**: ListenBrainz (similar recordings from listening data), YouTube Music (its up next queue), Tidal (its similar tracks), AI (picks from the AI you choose under Settings > Keys > AI, using a little of your credit per build, or nothing with Ollama) and Last.fm with a Pro account's key. ListenBrainz and YouTube Music need no key, and the shipped Track Matching stacks the two, fifteen each.
 - **Blended by track.** A track two or three sources agree on ranks above one only a single source suggests. **Sources that must agree** works as it does for artists, and if too few agreed tracks are in your library it is relaxed a step at a time, with a line in the log.
-- **A Track Matching config** sets the length, the most tracks any one artist gets (the seed artist included), the order (shuffled, or most similar first) and Drift, for when the library falls short.
+- **A Track Matching source** sets the length, the most tracks any one artist gets (the seed artist included), the order (shuffled, or most similar first) and Drift, for when the library falls short.
 
 ### Fast start
 
@@ -76,7 +75,7 @@ With nothing playing on the output zone, a playlist used to arrive all at once w
 
 Similar Artists, Track Matching and AI Playlist each have a target length, and a library doesn't always have enough to reach it. With **Drift** switched on (on each playlist's page, Off by default), 24bit7 searches again from what it has already found, three seeds a round, looking up either their similar tracks or their similar artists, whichever **Drift using** is set to. **Keep It Tight** seeds only from the first round's tracks, so nothing strays more than two steps from your seed (it can finish short, and says so). **Spread** seeds from across the whole playlist, Drift's own finds included, so it travels further while branching in several directions. **Rounds** sets how many times it tries, from 1 to 6. More rounds fill more gaps but wander further from where you started, which is why it stops at 6 regardless. With JRiver output the first pass is queued straight away and each round is added to the end as it is found, so the music never waits for Drift.
 
-**Drift sources** sets where those rounds look. **Same as the Sources**, the default, uses the config's own sources. **Custom Sources** gives Drift its own source ticks and its own **Sources that must agree**, so the first pass can stay steady and Drift's rounds can be more adventurous: Last.fm alone for Similar Artists, say, with Deezer and ListenBrainz agreeing on 2 to fill the gaps. The ticks follow Drift using, similar-artist or similar-track sources, and each set is kept separately. The log names the sources each round used.
+**Drift sources** sets where those rounds look. **Same as the Sources**, the default, uses the playlist's own sources. **Custom Sources** gives Drift its own source ticks and its own **Sources that must agree**, so the first pass can stay steady and Drift's rounds can be more adventurous: Deezer alone for Similar Artists, say, with Deezer and ListenBrainz agreeing on 2 to fill the gaps. The ticks follow Drift using, similar-artist or similar-track sources, and each set is kept separately. The log names the sources each round used.
 
 In an AI Playlist, Drift using similar artists or similar tracks adds more from your music sources, not the AI, and the settings and log say so: "Similar artists (no AI)". It can also drift using **AI**: each round asks the AI again with your description, telling it what has already been found or tried so it suggests something new. That uses a little AI credit per round (nothing with Ollama), so it's never the default; pick it if you want it.
 
@@ -94,7 +93,7 @@ Most playlists are right apart from one track: the stadium anthem in the middle 
 
 It's **Off** by default. A few extra tracks are found up front, more at the stricter levels, so the ones it removes are replaced. The fast start track is never checked, and Artist's Top Tracks isn't moderated, since it's one artist.
 
-It needs the AI set up under Settings > Keys and uses a little credit each time, a fraction of a penny per playlist (nothing with Ollama); the first time you switch it on, 24bit7 says so. Without that the option is greyed out. If the check fails or the credit runs out, the playlist builds as normal and the log says why. Pick the level in the playlist's config. It applies to Artist Matching and Track Matching configs. An AI Playlist's own picks are never checked, because the AI has already picked every track against your description, but its Drift section has **Moderator on Drift tracks** for what Drift adds from your sources. It's greyed out unless Drift is on and isn't using the AI. A voice command follows the playlist its device runs (see Voice Commands below).
+It needs the AI set up under Settings > Keys and uses a little credit each time, a fraction of a penny per playlist (nothing with Ollama); the first time you switch it on, 24bit7 says so. Without that the option is greyed out. If the check fails or the credit runs out, the playlist builds as normal and the log says why. Add it with + Add Filter on the playlist's page. It applies to Artist Matching and Track Matching. An AI Playlist's own picks are never checked, because the AI has already picked every track against your description, but its Drift section has **Moderator on Drift tracks** for what Drift adds from your sources. It's greyed out unless Drift is on and isn't using the AI. A voice command follows the playlist its device runs (see Voice Commands below).
 
 ### The console
 
@@ -106,7 +105,7 @@ A small green arrow at the top of the console opens its tabs: **All**, **Main Wi
 
 When a playlist comes out short or odd, you can ask why. Tick **Enable Console Query** in Settings > Other (it's off by default, and asks before it switches on), then click into the console and press **Query**. Type a question under the console and press Enter: "Why was this track included?", "Why was the playlist so short?", "What did the Moderator remove?". The answer appears in the console in magenta, and the box stays open for follow-ups.
 
-The AI's main model, the one AI Playlist uses, is sent what's in the console, what's playing, your settings as builds use them (every playlist with its configs and filters, Simple or Advanced, the More Options switches and Radio's stations, with every key, token, password and user name left out), and 24bit7's manual in the language the app is in, so it knows the rules and names controls as the screens do. It explains what most likely happened and suggests up to three changes, each with where it is, which playlist and config, and what to set it to. Plain music questions, such as which album a song is from, are answered from general knowledge. Running from source, it reads the manual in the folder; the packaged app downloads it once from GitHub, for the version you're running. Query reads the build on screen, which can be any of the last 50 opened from the Log; switching the console to Advanced first sends the debug lines too. It costs a few pence for the first question and, with Anthropic, much less for follow-ups within a few minutes. It isn't available with Ollama, as it sends more than a local model can hold. Clear empties the console, and with it what the AI can see.
+The AI's main model, the one AI Playlist uses, is sent what's in the console, what's playing, your settings as builds use them (every playlist with its sources and filters, the More Options switches and Radio's stations, with every key, token, password and user name left out), and 24bit7's manual in the language the app is in, so it knows the rules and names controls as the screens do. It explains what most likely happened and suggests up to three changes, each with where it is, which playlist and source, and what to set it to. Plain music questions, such as which album a song is from, are answered from general knowledge. Running from source, it reads the manual in the folder; the packaged app downloads it once from GitHub, for the version you're running. Query reads the build on screen, which can be any of the last 50 opened from the Log; switching the console to Advanced first sends the debug lines too. It costs a few pence for the first question and, with Anthropic, much less for follow-ups within a few minutes. It isn't available with Ollama, as it sends more than a local model can hold. Clear empties the console, and with it what the AI can see.
 
 ### Reporting a problem
 
@@ -130,22 +129,22 @@ A playlist used to end. With **Non-stop** switched on for a playlist on its page
 - **Artist's Top Tracks** can first play the rest of the artist's songs in your library, shuffled (up to 20 by default, or unlimited), then carries on from their most popular track.
 - **AI Playlist** can ask the AI for more (More from the AI), or carry on with similar artists or similar tracks, which use no credit.
 
-A playlist keeps following the Non-stop settings of the playlist that built it, all evening (a playlist of several configs carries on as the one its Mix says), and every round passes through that playlist's filters and skips anything the zone already had. Only playlists 24bit7 sent get more: an album or playlist you start in JRiver yourself ends as normal. Each last track triggers one round, so a paused or repeated track can't set off a pile of builds.
+A playlist keeps following the Non-stop settings of the playlist that built it, all evening (a stack of several sources carries on as its first source), and every round passes through that playlist's filters and skips anything the zone already had. Only playlists 24bit7 sent get more: an album or playlist you start in JRiver yourself ends as normal. Each last track triggers one round, so a paused or repeated track can't set off a pile of builds.
 
 ### Filters
 
-Filters are named and shared, and where one applies is decided by ticking it on a playlist's configs (Settings > Playlist Settings; **Edit Filters...** on a config's Filters strip opens the editor). A build runs under its playlist's filters, Drift rounds and what Non-stop adds included. Where several apply, a track must pass them all. Each filter has:
+Filters are named and shared, made under Settings > Global Filters. Every playlist goes by the **Global Filters** unless its page says Use Global Filters: No, when it goes by its own ticks. A build runs under its playlist's filters, Drift rounds and what Non-stop adds included. Where several apply, a track must pass them all. Each filter has:
 
 - **Only pick from:** a JRiver playlist or smartlist, so only its tracks can be used. Set up any filtering you like in JRiver's smartlist editor and 24bit7 respects it.
 - **Rules**, matching all or any: Rating (any of 0 to 5, where 0 is unrated), Year, Last played, Play count, Date imported, Genre, Artist, Album, Duration, File type, Bit depth, Sample rate and File location. "Sample rate at most 48 kHz" saves JRiver converting on the fly for a Sonos.
 
-Tick **Every playlist** on a filter and it applies to every playlist. **Skipped Tracks** comes ready-made and off: it leaves out a track you've skipped by voice twice, and an artist with three such tracks (both numbers set on its page), and lists what it's leaving out, each with Let Back In.
+Tick **In Global Filters** on a filter and it applies to every playlist that uses them. **Skipped Tracks** comes ready-made and off: it leaves out a track you've skipped by voice twice, and an artist with three such tracks (both numbers set on its page), and lists what it's leaving out, each with Let Back In.
 
 A track with no value for a field (no year, say) passes that rule, and the log counts them. The seed track is never filtered out. Each build's log names the filters that applied and how many tracks they left out. Albums, songs, shuffles and JRiver playlists asked for by voice play as asked.
 
 ### Keyboard shortcuts
 
-Each playlist can have a key of its own, set in the Shortcut section of its page under Settings > Playlist Settings (Advanced). Settings > Other > Keyboard Shortcuts gives Shuffle Songs by Artist, Switch Zones, Switch Profiles, Keep It Going and each saved profile a key. They work anywhere in Windows, even with 24bit7 in the tray, so a remote that sends key presses (a Flirc, a Harmony, a phone app) can start a playlist from the sofa. Nothing is assigned until you choose; letters and numbers need Ctrl, Alt, Shift or Win, and F-keys and media keys can be used on their own. If another program already owns a combination, 24bit7 says so beside it.
+Each playlist can have a key of its own, set in the Shortcut row of its page under Settings > Playlist Settings. Settings > Other > Keyboard Shortcuts gives Shuffle Songs by Artist, Switch Zones, Switch Profiles, Keep It Going and each saved profile a key. They work anywhere in Windows, even with 24bit7 in the tray, so a remote that sends key presses (a Flirc, a Harmony, a phone app) can start a playlist from the sofa. Nothing is assigned until you choose; letters and numbers need Ctrl, Alt, Shift or Win, and F-keys and media keys can be used on their own. If another program already owns a combination, 24bit7 says so beside it.
 
 Shortcuts act on one zone (**Shortcuts apply to which zone**: the zone shown in Now Playing, or one you pick) and seed from its current track. If its Playing Now is empty, they seed from the last track JRiver played, and so do the Play tab's playlists.
 
@@ -219,16 +218,16 @@ Each playlist's page can run a file of your choice once its playlist is in JRive
 
 24bit7 can take commands from an Alexa skill you host yourself. This is not a one-click setup: you need your own Amazon developer account and Alexa-hosted skill, a Tailscale Funnel (or similar) to let Amazon reach 24bit7 on your PC, and 24bit7 left running, which Start with Windows and the tray take care of. The skill's code and interaction model are in the `alexa` folder of this repository. The user manual's **[Voice Commands](docs/MANUAL.md#voice-commands)** chapter explains what it does, and **[Setting up the Alexa skill](docs/MANUAL.md#setting-up-the-alexa-skill)** takes you through every step. Both are linked from Settings > Voice Commands and Settings > About too.
 
-Settings > Voice Commands holds the key the skill sends. Each Alexa device has a tab under Settings > Devices: its name, the zone it plays to, and the playlist each phrase runs (any of your playlists as it is, or the device's own copy). Two rooms can run two sets of settings side by side, for A/B testing or for different people.
+Settings > Voice Commands holds the key the skill sends. Each Alexa device has a tab under Settings > Devices: its name, the zone it plays to, and what each phrase runs: the device's Own Settings, any of your playlists as it is, or another device's settings. Two rooms can run two sets of settings side by side, for A/B testing or for different people.
 
 Once it is set up, each device plays to its zone:
 
 | Say | You get |
 |---|---|
-| "songs by *artist*" | The device's Songs By playlist (Artist's Top Tracks to start with) |
-| "music like *artist*" | The device's Music Like playlist (Similar Artists), seeded from the artist's most popular track |
-| "tracks like *song*" (or "*song* by *artist*") | The device's Tracks Like This playlist (Track Matching) |
-| "genre *anything*" | The device's Play Something playlist (AI Playlist) |
+| "songs by *artist*" | The device's Songs By (Artist's Top Tracks to start with) |
+| "music like *artist*" | The device's Music Like (Artist Matching), seeded from the artist's most popular track |
+| "tracks like *song*" (or "*song* by *artist*") | The device's Tracks Like This (Track Matching) |
+| "genre *anything*" | The device's Genre (AI Playlist) |
 | "album *name*", "song *title*" | Plays it now, replacing what's playing |
 | "playlist *name*" | Plays one of your JRiver playlists or smartlists now, with its settings from Settings > JRiver Playlists |
 | "shuffle songs by *artist*" | Every track by the artist in your library, shuffled |
@@ -252,7 +251,7 @@ Settings > Other > Windows has three ticks. **Start with Windows** launches 24bi
 
 ### Speed
 
-A first run on a new seed has to ask every source about every artist. 24bit7 asks them all at once, within each service's limits: a few artists at a time for Last.fm and Deezer, and a single lane for MusicBrainz, which asks for no more than one lookup a second. That rule makes ListenBrainz the slowest source on a first run, because every artist needs a MusicBrainz ID before ListenBrainz can be asked about them. The IDs are remembered for good, so each artist only ever costs that second once. With YouTube output, the video lookups run several at a time as well.
+A first run on a new seed has to ask every source about every artist. 24bit7 asks them all at once, within each service's limits: a few artists at a time for Deezer, and a single lane for MusicBrainz, which asks for no more than one lookup a second. That rule makes ListenBrainz the slowest source on a first run, because every artist needs a MusicBrainz ID before ListenBrainz can be asked about them. The IDs are remembered for good, so each artist only ever costs that second once. With YouTube output, the video lookups run several at a time as well.
 
 On the development PC, a first run of twenty similar artists with YouTube output went from about 90 seconds to 38 with ListenBrainz ticked, and from 38 seconds to 17 without it.
 
@@ -267,18 +266,18 @@ Every response from every source is cached in a local SQLite database with a con
 | Source | Used for | Key needed | Notes |
 |---|---|---|---|
 | JRiver MCWS | Now playing, library search, queueing | No (localhost by default) | Requires Media Network enabled in JRiver. Not needed for Search with YouTube output. |
-| Last.fm | Similar artists, similar tracks, top tracks, play counts | Yes (free) | Classic listener-based similarity. |
-| ListenBrainz / MusicBrainz | Similar artists, similar tracks, top recordings, record labels | Only for top recordings (free) | Open data. Choice of algorithm for artists (all-time or recent 75-day) and for tracks (all-time or roughly six months). The slowest artist source on a first run. |
-| Deezer | Similar artists, top tracks, name verification | No | Also used to verify AI-suggested artists exist. |
+| Deezer | Similar artists, Deezer Radio, top tracks, discographies, name verification | No | Also used to verify AI-suggested artists exist. Deezer Radio gives songs, about a hundred an asking. Where two Deezer artists share a name, the one whose songs you own wins. |
+| ListenBrainz / MusicBrainz | Similar artists, similar tracks, top recordings and listen counts, genres, record labels | Only for top recordings and listen counts (free) | Open data. All-time listening. Select From Hits needs the token. MusicBrainz's genres make Radio's stations. The slowest artist source on a first run. |
+| Last.fm | Similar artists, similar tracks, top tracks | A Pro account's key | Since December 2026 Last.fm's API answers only keys on a Pro account. 24bit7 no longer ships a key. |
 | Tidal | Similar artists, similar tracks, top tracks | Yes (free developer app) | Marked **!!** in Similar Artists: its artist suggestions are weaker than its track suggestions. |
 | YouTube Music | Similar artists and similar tracks from the up next queue, playlist output, Discover playlists | No | No sign-in. Uses the unofficial ytmusicapi library, so it may break now and then. |
 | Discogs | Album credits, record labels | Yes (free) | Credits, and a second source for the Label button. |
 | Anthropic (Claude) | AI-suggested similar artists and tracks, AI Playlist, Moderator, Console Query | Yes (paid, pennies per run) | Every suggestion is verified against Deezer before it is trusted. The moderator uses Claude Haiku, a fraction of a penny per playlist. |
 | OpenAI, Google Gemini or Ollama | The same, in place of Anthropic (Settings > Keys > AI) | OpenAI and Gemini: yes (paid). Ollama: none, it runs on your PC | Untested so far; reports welcome. Console Query isn't available with Ollama. |
 
-Enable any combination of similar-artist sources in Settings. One is enough; several are better. Deezer and YouTube Music need no keys, so 24bit7 works out of the box.
+Choose a source on each playlist's page, or stack several. Deezer, Deezer Radio, ListenBrainz and YouTube Music need no keys, so 24bit7 works out of the box: Similar Artists ships as Deezer Radio and ListenBrainz, Track Matching as ListenBrainz and YouTube Music.
 
-Not sure which to tick? **Test My Sources**, on the right of each Sources section in Settings, tests every source against your own library and shows how each one does, overall and genre by genre.
+Not sure which to choose? **Source Info** on a playlist's page says what each source gives, is good at and needs, and **Test My Sources**, under Settings > Other, tests every source against your own library, overall and genre by genre.
 
 ---
 
@@ -295,7 +294,7 @@ JRiver is only needed for the Now Playing seed and for JRiver output. The Search
 1. Download the latest `24bit7-v...-windows.zip` from the [Releases](../../releases) page. It's under **Assets** at the bottom of the release, below the two "Source code" downloads, which are only the Python files.
 2. Unzip it anywhere you like and run `24bit7.exe`.
 3. Windows will most likely show a blue **"Windows protected your PC"** box the first time, because the exe isn't code-signed. Click **More info**, then **Run anyway**. It only asks once.
-4. On first run the app opens on Settings. Add keys for the sources you want; each field has a **?** button with instructions for getting that key. Deezer and YouTube Music work with no key at all, and they are the two sources a fresh install has ticked.
+4. On first run the app opens on Settings. Add keys for the sources you want; each field has a **?** button with instructions for getting that key. Deezer, ListenBrainz and YouTube Music work with no key at all, and a fresh install uses only those.
 
 Your keys and history live in two files next to the exe: `.env` (settings and keys) and `24bit7.db` (cache and discoveries). When you upgrade to a new version, copy those two files into the new folder and you'll carry everything over. Settings from older versions are migrated automatically: the single digital store from 1.0.x becomes the first ticked store, the on/off agreement setting from 1.1.0 becomes 2 or Off, Track Matching' "Top up from Similar Artists" from 1.3.0 becomes Drift, using similar artists, one round, and the single Moderator, Hidden Tracks and Non-stop settings become the starting value on every button.
 
@@ -310,7 +309,21 @@ All settings live in a `.env` file next to the app. The Settings tab is the inte
 
 ---
 
-## What's new in 1.45.0
+## What's new in 1.46.0
+
+- **Life without Last.fm.** Since December 2026 Last.fm's API answers only keys on a Pro account, so 24bit7 no longer ships a key of its own and needs no paid account for anything. The first start moves any playlist that relied on Last.fm onto sources that need no key and says so once. A Pro key of your own still works; a key Last.fm turns away is said once a build, never cached as "nothing found", and Last.fm is greyed with the reason.
+- **New defaults.** Similar Artists ships as Deezer Radio (42 tracks) stacked with ListenBrainz (12); Track Matching as ListenBrainz and YouTube Music, fifteen each; Artist's Top Tracks on Deezer.
+- **Deezer Radio**, a new source for Artist Matching: songs from the seed artist's radio, about a hundred an asking, picked from the ones you own.
+- **One page shape for every playlist.** Kind and Source (with a line under each source saying what it gives, and **Source Info**), Playlist Selection, then Filters with **+ Add Filter**, The Finished Playlist and More Options. **+ Add Source** stacks sources as tabs, shuffled together, nothing twice. Simple and Advanced, the tour, the Mix section and Artist + Guests are gone; nothing you build changes at the upgrade.
+- **Devices: Own Settings.** Each Alexa device has its own settings for each phrase, or **Use:** one of your playlists as it is, or another device's.
+- **Global Filters**, the Main Filter's new name.
+- **Select From Hits on ListenBrainz's listen counts**, which needs the free ListenBrainz token.
+- **Radio on MusicBrainz's genres**, pillars all your own most played, and **Match Tempo on Radio**. Discover's Sound uses the same genres.
+- **Sources that can't be asked are greyed**, with what they need and where to add it.
+- **Deezer finds the right artist** when several share a name (the one whose songs you own), and a composer's name in front of a classical title ("Einaudi: Berlin Song") no longer hides a song you own.
+- **The console drops lines in one at a time.** Drift reads past artists the playlist already has. ListenBrainz's Recent choice is gone.
+
+### Earlier: 1.45.0
 
 - **A phone that moves is found again.** When the router gives a phone a new address, 24bit7 finds it across your home network (when it starts and every five minutes), so the Devices tab comes up as it should. Update the phone app too: it now keeps who it is and its code through a reinstall.
 - **"Which phone is it?"** A phone with the 24bit7 app that 24bit7 can't tell (a new code, a reset or a new phone) brings up the Devices tab with a line asking which of your phones it is, and its code. It takes over that phone's name, folder and limit.

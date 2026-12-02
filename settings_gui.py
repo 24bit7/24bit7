@@ -196,7 +196,8 @@ KEY_HELP = {
         "It's optional: Deezer, ListenBrainz and YouTube need no key.")),
     "LISTENBRAINZ_TOKEN": (N_("ListenBrainz token"),
         N_("Sign in at listenbrainz.org (uses a MusicBrainz account),\n"
-        "then copy your User Token from listenbrainz.org/settings.")),
+        "then copy your User Token from listenbrainz.org/settings.\n"
+        "It's free. Select From Hits needs it, for the listen counts.")),
     "TIDAL_CLIENT_ID": (N_("Tidal Client ID"),
         N_("At developer.tidal.com, sign in with a TIDAL account, open Dashboard\n"
         "and choose Create App. Copy the Client ID and Client Secret from the\n"
@@ -5227,7 +5228,7 @@ class SettingsTab(tk.Frame):
         if kind == "top":
             box = section(pages["top"], t("Source"), tour.note_for("Sources"))
             top = self._source_bar(p, box)
-            self._source_ticks(p, box, top + 1, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "lastfm", p.save, "top")
+            self._source_ticks(p, box, top + 1, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "deezer", p.save, "top")
             self._source_choice(p, box, top, "TOP_TRACK_SOURCES", TOP_SOURCE_NAMES, "top", p.save, "top", None)
 
         p.resync = lambda: (sync_agreement(p, "SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "agree_cb", 5),

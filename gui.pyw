@@ -106,10 +106,9 @@ PROBLEM, NOTE, DONE, REMOVED = N_("Problem:"), N_("Note:"), N_("Done:"), N_("Rem
 WELCOME_TEXT = N_(
     "Welcome to 24bit7!\n\n"
     "A starter settings file has been created. Playlists work out of the box "
-    "using Deezer and YouTube, which need no keys.\n\n"
-    "For richer blends, add free keys for Last.fm and ListenBrainz under "
-    "Settings > Keys (the ? buttons explain how), then tick them on a button's "
-    "Sources page under Settings > Buttons.\n\n"
+    "using Deezer, ListenBrainz and YouTube, which need no keys.\n\n"
+    "A free ListenBrainz token is well worth adding under Settings > Keys, "
+    "as Select From Hits needs it (the ? buttons explain how).\n\n"
     "JRiver needs Media Network enabled: Tools > Options > Media Network."
 )
 

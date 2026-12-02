@@ -24,6 +24,18 @@ def test_a_fresh_env_asks_listenbrainz_with_no_key(app):
     assert all(app.engine.source_has_key(code) for code in ("listenbrainz", "deezer"))
 
 
+def test_a_missing_top_tracks_setting_reads_as_deezer_not_last_fm(app, monkeypatch):
+    """Artist's Top Tracks ships on Deezer; with the line missing from .env it still read Last.fm (2 Dec 2026)."""
+    engine = app.engine
+    monkeypatch.delenv("TOP_TRACK_SOURCES", raising=False)
+    monkeypatch.setattr(engine, "load_dotenv", lambda *a, **k: None, raising=False)
+    engine.load_settings()
+    try:
+        assert engine.TOP_TRACK_SOURCES == ["deezer"]
+    finally:
+        monkeypatch.undo()
+
+
 def test_a_missing_setting_reads_as_listenbrainz_not_last_fm(app, monkeypatch):
     engine = app.engine
     monkeypatch.delenv("SIMILAR_SOURCES", raising=False)
