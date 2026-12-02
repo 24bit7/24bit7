@@ -2100,7 +2100,7 @@ class SettingsTab(tk.Frame):
         right = self._button_right
         for child in right.winfo_children():
             child.destroy()
-        self._button_page, self._score_pages = None, []
+        self._button_page = None
         self._page_folds = []   # the folding sections' refold() calls, run after each save (2 Nov 2026)
         self._button_filter_rows, self._button_filter_vars = {}, {}   # a Filters strip per config (2 Nov 2026)
         self._subtitle_box = None
@@ -3124,11 +3124,11 @@ class SettingsTab(tk.Frame):
         if not host:
             return
         for code, row in host["rows"].items():
-            if self._filter_on(code):
-                row["outer"].grid()
-            else:
-                row["outer"].grid_remove()
             skips, total = self._filter_skips(code)
+            if self._filter_on(code) and not (total and len(skips) >= total):
+                row["outer"].grid()
+            else:   # off, or no source here can use it (Adaptive Selections on Deezer Radio alone): not there at all,
+                row["outer"].grid_remove()   # its setting kept for a source that can (Ben, 2 Dec 2026)
             if code in FILTER_ALWAYS_ELSEWHERE:
                 skips = []   # the other sources already do it: nothing to say
             row["note"].config(text=t("Not applied to {names}", names=engine.and_list(skips)) if skips else "")
@@ -3141,13 +3141,10 @@ class SettingsTab(tk.Frame):
             if self._filter_on(code):
                 continue
             skips, total = self._filter_skips(code)
-            if code in FILTER_ALWAYS_ELSEWHERE and (code not in host["ui"] or len(skips) >= total):
-                continue   # not offered at all where no source needs it (Ben, 2 Dec 2026)
+            if code not in host["ui"] or len(skips) >= total:
+                continue   # not offered at all where no source can use it (Ben, 2 Dec 2026: Variety, then the rest)
             if code == "hits" and self._hits_missing():
                 items.append((code, t(FILTER_NAMES[code]), t(tabs.HITS_NEEDS), "off"))
-            elif code not in host["ui"] or len(skips) >= total:
-                items.append((code, t(FILTER_NAMES[code]), t("Not for {names}.", names=engine.and_list(skips)) if skips
-                              else t("Not for this playlist's sources."), "off"))
             else:
                 items.append((code, t(FILTER_NAMES[code]), t(FILTER_LINES[code]), "ai" if code == "moderator" else ""))
         return items
@@ -4729,32 +4726,19 @@ class SettingsTab(tk.Frame):
         return r + 1
 
     def _source_ticks(self, p, box, r, group, names, default, command, purpose, help_text=None,
-                      lb_key=None, lb_notes=None, scores=None, hint=None):
+                      lb_key=None, lb_notes=None):
         """
-        The sources for one kind, one per line, with an optional ? beside the first.
-        lb_key: the ListenBrainz algorithm dropdown, on its line. scores: "artists" or
-        "tracks", for Test My Sources' columns beside each source (Settings > Other).
-        hint: "artists" or "tracks", for a quiet score figure beside each source instead.
+        The sources for one kind, across in one row, with an optional ? beside the first.
+        lb_key: the ListenBrainz algorithm dropdown, on its line.
         """
         frame = tk.Frame(box)
         frame.grid(row=r, column=0, columnspan=6, sticky="w", pady=(2, 4))
         p.__dict__.setdefault("source_ticks", {})[group] = frame
         chosen = [x.strip().lower() for x in p.env.get(group, default).split(",") if x.strip()]
         p.vars[group] = {}
-        # with scores: the AI on its own line at the top (it's only tested on request), then the notice,
-        # the header row, and the other sources with their scores beside them
-        has_ai = bool(scores) and any(c == "ai" for c, _ in names)
-        next_row = self._score_header(p, frame, scores, 1 if has_ai else 0) if scores else 0
         for n, (code, label) in enumerate(names):
             line = tk.Frame(frame)
-            if scores and code == "ai":
-                line.grid(row=0, column=0, columnspan=4, sticky="w", pady=1)
-            elif scores:
-                line.grid(row=next_row, column=0, sticky="w", pady=1)
-                self._score_cells(p, frame, scores, code, next_row)
-                next_row += 1
-            else:
-                line.pack(side="left", padx=(0, 14), pady=1)   # across in one row (Ben, 2 Nov 2026)
+            line.pack(side="left", padx=(0, 14), pady=1)   # across in one row (Ben, 2 Nov 2026)
             v = tk.BooleanVar(value=code in chosen)
             p.vars[group][code] = v
 
@@ -4768,13 +4752,6 @@ class SettingsTab(tk.Frame):
                                           foreground=PALETTE["ai_purple"])
             tick.pack(side="left")
             self._source_boxes.append((tick, code, label, purpose))
-            if hint and code != "ai":   # its score from the last Test My Sources, quietly
-                ui = p.__dict__.setdefault("score_ui", {}).setdefault(hint, {"cells": {}})
-                hint_label = tk.Label(line, text="", font=HELP_FONT, fg=PALETTE["help_fg"])
-                hint_label.pack(side="left", padx=(10, 0))
-                ui.setdefault("hints", {})[code] = hint_label
-                if p not in self.__dict__.setdefault("_score_pages", []):
-                    self._score_pages.append(p)
             if help_text and n == 0:
                 help_mark(line, help_text).pack(side="left", padx=(10, 0))
             if code == "listenbrainz" and lb_key:
@@ -4785,252 +4762,8 @@ class SettingsTab(tk.Frame):
                 cb.bind("<<ComboboxSelected>>", p.save)
                 help_mark(line, t(lb_notes)).pack(side="left", padx=(8, 0))
                 p.lb_cbs.append((v, cb))
-        if not scores:
-            tabs.flow(frame, gap=14, within=box)   # across in one row, wrapping when the page is narrower
+        tabs.flow(frame, gap=14, within=box)   # across in one row, wrapping when the page is narrower
         return r + 1
-
-    # --- Test My Sources: scores beside the sources, the start window and Full Results ---------------
-
-    def _score_header(self, p, frame, section, row):
-        """
-        The notice and a header row (Source, Score, Best At, Worst At, with a rule under it)
-        above a section's scored sources, from row. Returns the row the first source goes on.
-        """
-        import source_test
-        ui = p.__dict__.setdefault("score_ui", {}).setdefault(section, {"cells": {}})
-        ui["notice"] = tk.Label(frame, text="", font=HELP_FONT, wraplength=scaled(frame, 300), justify="left",
-                                anchor="w", padx=8, pady=4)
-        ui["notice"].grid(row=row, column=0, columnspan=4, sticky="ew", pady=(8, 6))
-        notice, head_row = ui["notice"], row + 1
-
-        def fit_notice(_event=None):
-            """The notice spans the table, Source to Worst At, at any display scaling."""
-            try:
-                width = frame.grid_bbox(0, head_row, 3, head_row)[2] - 16
-            except tk.TclError:
-                return
-            width = max(scaled(frame, 300), width)
-            if int(float(str(notice.cget("wraplength")) or 0)) != width:
-                notice.config(wraplength=width)
-        frame.bind("<Configure>", fit_notice, add="+")
-        for c, title in enumerate((N_("Source"), N_("Score"), N_("Best At"), N_("Worst At"))):
-            lab = tk.Label(frame, text=t(title), font=LABEL_FONT, fg=PALETTE["text_secondary"], anchor="w")
-            lab.grid(row=row + 1, column=c, sticky="w", padx=(0 if c == 0 else 18, 0))
-            if title == "Score":
-                Tooltip(lab, t(source_test.PERFORMANCE_HELP), click=False)
-                lab.config(cursor="question_arrow")
-        tk.Frame(frame, bg=PALETTE["line"], height=1).grid(row=row + 2, column=0, columnspan=4, sticky="ew",
-                                                           pady=(2, 4))
-        if p not in self.__dict__.setdefault("_score_pages", []):
-            self._score_pages.append(p)
-        return row + 3
-
-    def _score_cells(self, p, frame, section, code, row):
-        cells = tuple(tk.Label(frame, text="", anchor="w") for _ in range(3))
-        for c, lab in enumerate(cells, start=1):
-            lab.grid(row=row, column=c, sticky="w", padx=(18, 0))
-        p.score_ui[section]["cells"][code] = cells
-
-    def _score_buttons(self, p, box, section):
-        """Test My Sources (Re-run Test, Cancel Test) and Full Results, on the right of the Sources bar."""
-        head = box.master.winfo_children()[0]
-        ui = p.__dict__.setdefault("score_ui", {}).setdefault(section, {"cells": {}})
-        ui["results"] = FlatButton(head, text=t("Full Results"), command=self._open_test_results, quiet=True)
-        ui["results"].pack(side="right", padx=(6, 8), pady=3)
-        ui["test"] = FlatButton(head, text=t("Test My Sources"), command=self._test_button)
-        ui["test"].pack(side="right", pady=3)
-        ui["progress"] = tk.Label(head, text="", font=HELP_FONT, bg=head.cget("bg"),
-                                  fg=PALETTE.get("head_fg") or PALETTE["section_fg"])
-        ui["progress"].pack(side="right", padx=(0, 8))
-
-    def _refresh_scores(self):
-        """Fills every Sources page's scores, notice and buttons from the latest results."""
-        import source_test
-        result, is_sample = source_test.load_results()
-        running = source_test.is_running()
-        state = source_test.progress_state
-        names_ok = {}
-        for p in [p for p in self.__dict__.get("_score_pages", []) if p.__dict__.get("score_ui")]:
-            for section, ui in p.score_ui.items():
-                notice = ui.get("notice")
-                scores = (result or {}).get("scores", {}).get(section, {}).get("sources", {})
-                for code, hint_label in ui.get("hints", {}).items():
-                    s = scores.get(code)
-                    try:
-                        hint_label.config(text=f"{s['performance']}%" if s else "")
-                    except tk.TclError:
-                        pass
-                try:
-                    if notice is None or not notice.winfo_exists():
-                        continue
-                except tk.TclError:
-                    continue
-                if result and is_sample:
-                    notice.config(text=source_test.sample_notice(result), bg=PALETTE["button_hover"],
-                                  fg=PALETTE["button_fg"])
-                elif result:
-                    when = datetime.strptime(result["finished"], "%Y-%m-%d %H:%M").strftime("%d %b %Y")
-                    notice.config(text=t("Your results, tested {when} ({mode}).", when=when.lstrip("0"),
-                                       mode=t(result["mode"].title())),
-                                  bg=notice.master.cget("bg"), fg=PALETTE["help_fg"])
-                else:
-                    notice.config(text=t("No results yet. Test My Sources shows how each source does with your "
-                                       "library."), bg=notice.master.cget("bg"), fg=PALETTE["help_fg"])
-                for code, cells in ui["cells"].items():
-                    s = scores.get(code)
-                    if code not in names_ok:
-                        names_ok[code] = engine.source_has_key(code) if code != "ai" else engine.ai_enabled()
-                    fg = PALETTE["help_fg"] if not names_ok[code] else PALETTE["text_secondary"]
-                    texts = ((f"{s['performance']}%", ", ".join(s["best_at"]), ", ".join(s["worst_at"]))
-                             if s else ("-", "", ""))
-                    for lab, text in zip(cells, texts):
-                        lab.config(text=text, fg=fg)
-                if ui.get("test"):
-                    ui["test"].config(text=t("Cancel Test") if running else
-                                      (t("Re-run Test") if result and not is_sample else t("Test My Sources")))
-                    ui["results"].config(state="normal" if result else "disabled")
-                    ui["progress"].config(text=t("Testing {n} of {total}", n=state["n"], total=state["of"]) if running else "")
-        return result, is_sample
-
-    def _watch_source_test(self):
-        """While a test runs, the progress and buttons follow it; when it ends, the scores refresh."""
-        import source_test
-        self._refresh_scores()
-        if source_test.is_running():
-            self.after(2000, self._watch_source_test)
-
-    def _test_button(self):
-        import source_test
-        if source_test.is_running():
-            source_test.cancel()
-            self.after(300, self._watch_source_test)
-        else:
-            self._open_test_window()
-
-    def _open_test_window(self):
-        """The start window: Full or Quick, Include AI, Start."""
-        import source_test
-        win = tk.Toplevel(self)
-        win.title(t("Test My Sources"))
-        win.transient(self.winfo_toplevel())
-        win.resizable(False, False)
-        self.test_window = win
-        body = tk.Frame(win, padx=16, pady=12)
-        body.pack(fill="both", expand=True)
-        tk.Label(body, text=t("Asks every source what's similar to a fixed set of seed tracks across 17 genres, "
-                            "and counts how many answers are in your library. It runs in the background, so "
-                            "you can keep using 24bit7."), wraplength=scaled(body, 420), justify="left").pack(anchor="w")
-        mode = tk.StringVar(value="full")
-        full, quick = len(source_test.load_seeds()), len(source_test.load_seeds(quick=True))
-        for value, text in (("full", t("Full: {seeds} seeds, about {minutes} minutes", seeds=full,
-                                       minutes=source_test.minutes_for(full))),
-                            ("quick", t("Quick: {seeds} seeds, about {minutes} minutes", seeds=quick,
-                                        minutes=source_test.minutes_for(quick)))):
-            ttk.Radiobutton(body, text=text, variable=mode, value=value).pack(anchor="w", pady=(8 if value == "full" else 2, 0))
-        ai = tk.BooleanVar(value=False)
-        tick = ttk.Checkbutton(body, text=t("Include AI (costs a few pence)"), variable=ai)
-        tick.pack(anchor="w", pady=(10, 0))
-        if not engine.ai_enabled():
-            tick.state(["disabled"])
-            Tooltip(tick, t(NO_KEY_TEXT))
-        buttons = tk.Frame(body)
-        buttons.pack(fill="x", pady=(14, 0))
-
-        def start():
-            source_test.start_background(quick=mode.get() == "quick", include_ai=ai.get())
-            win.destroy()
-            self._watch_source_test()
-        ttk.Button(buttons, text=t("Cancel"), command=win.destroy).pack(side="right")
-        ttk.Button(buttons, text=t("Start"), command=start).pack(side="right", padx=(0, 6))
-        win.start = start   # for the tests
-        win.mode, win.ai = mode, ai
-        return win
-
-    def _open_test_results(self):
-        """Full Results: every genre against every source, for Similar Artists and Similar Tracks."""
-        import source_test
-        result, is_sample = source_test.load_results()
-        if not result:
-            return None
-        if not is_sample:
-            source_test.mark_seen()   # the console stops repeating "ready"
-        win = tk.Toplevel(self)
-        win.title(t("Source Test Results"))
-        win.transient(self.winfo_toplevel())
-        self.results_window = win
-        top = tk.Frame(win, padx=14, pady=10)
-        top.pack(fill="x")
-        if is_sample:
-            tk.Label(top, text=source_test.sample_notice(result), bg=PALETTE["button_hover"], fg=PALETTE["button_fg"],
-                     wraplength=scaled(top, 760),
-                     justify="left", anchor="w", padx=8, pady=4).pack(fill="x")
-        else:
-            tk.Label(top, text=t("Your results, tested {when} ({mode}, {seeds} seeds).", when=result["finished"],
-                                 mode=t(result["mode"].title()), seeds=len(result["seeds"])), fg=PALETTE["help_fg"], anchor="w").pack(fill="x")
-        tk.Label(top, text=t("Score against the best source in each genre; the best in each row is shaded. "
-                           "Hover a cell for its detail."), font=HELP_FONT, fg=PALETTE["help_fg"],
-                 anchor="w").pack(fill="x", pady=(4, 0))
-        nb = TabbedPane(win, font=("Segoe UI", 10, "bold"), pad=(16, 6))
-        nb.pack(fill="both", expand=True, padx=14)
-        names = {c: n for sec in source_test.SECTIONS for c, n in result["sources"][sec]}
-        win.grids = {}
-        for section, title in (("artists", N_("Similar Artists")), ("tracks", N_("Similar Tracks"))):
-            page = tk.Frame(nb, padx=4, pady=8)
-            nb.add(page, text=t(title))
-            codes = [c for c, _ in result["sources"][section]]
-            sc = result["scores"][section]
-            stripe = PALETTE.get("field_bg") or PALETTE.get("window_bg")
-            tk.Label(page, text=t("Genre"), font=LABEL_FONT, fg=PALETTE["help_fg"], anchor="w",
-                     padx=8, pady=4).grid(row=0, column=0, sticky="ew")
-            for c, code in enumerate(codes, start=1):
-                tk.Label(page, text=names.get(code, code), font=LABEL_FONT, fg=PALETTE["help_fg"],
-                         padx=8, pady=4).grid(row=0, column=c, sticky="ew")
-            cells = {}
-            for r, genre in enumerate(result["genres"], start=1):
-                gs = sc["genres"][genre]
-                bg = stripe if r % 2 else page.cget("bg")
-                tk.Label(page, text=genre + ("  " + t("(you own little here)") if gs["thin"] else ""), anchor="w",
-                         fg=PALETTE["help_fg"] if gs["thin"] else PALETTE["text_secondary"], bg=bg,
-                         padx=8, pady=3).grid(row=r, column=0, sticky="nsew")
-                for c, code in enumerate(codes, start=1):
-                    v = gs["by"].get(code)
-                    best = bool(v) and gs["best"] > 0 and v["useful"] == gs["best"]
-                    lab = tk.Label(page, text=f"{v['percent']}%" if v else "-", bg=PALETTE["button_hover"] if best
-                                   else bg, fg=PALETTE["button_fg"] if best else PALETTE["text_secondary"], font=("Segoe UI", 9, "bold") if best else ("Segoe UI", 9),
-                                   padx=8, pady=3)
-                    lab.grid(row=r, column=c, sticky="nsew")
-                    Tooltip(lab, source_test.cell_detail(result, section, genre, code), click=False)
-                    cells[(genre, code)] = lab
-            foot = len(result["genres"]) + 1
-            tk.Frame(page, bg=PALETTE["line"], height=1).grid(row=foot, column=0, columnspan=len(codes) + 1,
-                                                              sticky="ew", pady=(2, 0))
-            score = tk.Label(page, text=t("Score"), font=LABEL_FONT, anchor="w", padx=8, pady=4,
-                             cursor="question_arrow")
-            score.grid(row=foot + 1, column=0, sticky="ew")
-            Tooltip(score, t(source_test.PERFORMANCE_HELP), click=False)
-            for c, code in enumerate(codes, start=1):
-                s = sc["sources"].get(code)
-                tk.Label(page, text=f"{s['performance']}%" if s else "-", font=LABEL_FONT,
-                         padx=8, pady=4).grid(row=foot + 1, column=c, sticky="ew")
-            win.grids[section] = cells
-        buttons = tk.Frame(win, padx=14, pady=10)
-        buttons.pack(fill="x")
-
-        def export():
-            path = filedialog.asksaveasfilename(parent=win, defaultextension=".csv", initialfile="24bit7 source test.csv",
-                                                filetypes=[("CSV", "*.csv")])
-            if path:
-                source_test.export_csv(result, path)
-
-        def rerun():
-            win.destroy()
-            self._open_test_window()
-        ttk.Button(buttons, text=t("Close"), command=win.destroy).pack(side="right")
-        ttk.Button(buttons, text=t("Export CSV"), command=export).pack(side="right", padx=(0, 6))
-        ttk.Button(buttons, text=t("Re-run Test"), command=rerun).pack(side="right", padx=(0, 6))
-        win.export = export   # for the tests
-        self.after(10, self._refresh_scores)
-        return win
 
     def _sync_listenbrainz(self, p):
         """Each ListenBrainz algorithm dropdown greys out while ListenBrainz is unticked."""
@@ -5237,7 +4970,6 @@ class SettingsTab(tk.Frame):
                             self._sync_moderator_box(p), self._sync_listenbrainz(p))
         p.resync()
         p.loading = False
-        self._watch_source_test()   # the scores, the notice and the buttons, and a running test followed
 
     def _on_console_query_toggled(self):
         """Ticking Console Query asks first; with no AI set up, or on Ollama, it explains and stays off."""
@@ -7183,7 +6915,6 @@ class SettingsTab(tk.Frame):
                           "by USB doesn't bring it up; Save's Copy Tracks To still works. Add a Device opens the "
                           "tab, where you can add a phone over WiFi.")).pack(side="left", padx=(8, 0))
 
-        self._build_sources_section(tab)
         self._build_additional_outputs(tab)
 
         # --- Zones: which JRiver zones appear in the Play tab's Zone and Output lists ---
@@ -7534,36 +7265,6 @@ class SettingsTab(tk.Frame):
             self.startup_note.grid()
         else:
             self.startup_note.grid_remove()
-
-    def _build_sources_section(self, tab):
-        """
-        Other > Sources: Test My Sources and Full Results, with the artist and track score tables.
-        It's about the sources themselves, so it sits here rather than on every playlist's page,
-        which shows each source's score as a figure beside its name.
-        """
-        import types
-        box = section(tab, t("Sources"),
-                      t("Test My Sources asks every source what's similar to a fixed set of seed tracks across "
-                        "17 genres and counts how many answers are in your library, so you can see which sources "
-                        "suit your collection. Each playlist's page shows the scores beside its sources."))
-        p = self._other_scores = types.SimpleNamespace(score_ui={})
-        self._score_buttons(p, box, "artists")
-        for r, (section_key, title, names) in enumerate((("artists", N_("Artist sources"), SOURCE_NAMES),
-                                                           ("tracks", N_("Track sources"), TRACK_SOURCE_NAMES))):
-            frame = tk.Frame(box)
-            frame.grid(row=r, column=0, sticky="w", pady=(0, 10))
-            tk.Label(frame, text=t(title), font=LABEL_FONT).grid(row=0, column=0, sticky="w")
-            row = self._score_header(p, frame, section_key, 1)
-            for code, label in names:
-                if code == "ai":   # the AI isn't scored against the others; Full Results shows what it found
-                    continue
-                name = tk.Label(frame, text=label, anchor="w")
-                name.grid(row=row, column=0, sticky="w", pady=1)
-                self._score_cells(p, frame, section_key, code, row)
-                row += 1
-        for key, widget in p.score_ui["artists"].items():   # one Test and Full Results serve both tables
-            p.score_ui["tracks"].setdefault(key, widget)
-        self._watch_source_test()
 
     def _fill_zone_boxes(self):
         """Per zone: a Show tick (hidden zones drop off the Play tab) and a Default button."""

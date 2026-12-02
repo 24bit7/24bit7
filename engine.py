@@ -1653,11 +1653,6 @@ def session_start(mode, seed_info, sources="", carry=None):
         sid = session_open(mode, seed_info, sources)
     _SESSION_STARTED[sid] = time.time()
     globals()["CURRENT_SESSION"] = sid
-    try:   # a finished source test the user hasn't opened yet: say so again
-        import source_test
-        source_test.remind_if_ready()
-    except Exception:
-        pass
     return sid
 
 
@@ -1704,7 +1699,7 @@ def say_failing_sources(report=print):
     for source in failing:
         if why and source == "Last.fm":
             continue
-        report(t("Problem: {source} had trouble answering in each of your last three builds. Test My Sources under Settings > Sources checks how it's doing.",
+        report(t("Problem: {source} had trouble answering in each of your last three builds.",
                  source=source))
 
 
@@ -1774,11 +1769,6 @@ def session_finish(session_id, queued, sources=None, report=print):
     mod = moderator_column()
     globals()["LAST_BUILD"] = {"mode": row[0], "sources": row[1], "queued": queued, "misses": misses, "moderator": mod}
     report(done_line(queued, misses, _SESSION_STARTED.pop(session_id, None)))
-    try:   # a source test that finished during this build says so now, after its Done line
-        import source_test
-        source_test.after_build()
-    except Exception:
-        pass
     if not NONSTOP_APPEND:   # every finished build, matches or not (not a non-stop top-up)
         run_after_building(report)
 
@@ -2823,7 +2813,7 @@ def canonicalise_conjunction(artist_name):
 # From 1 Dec 2026 Last.fm's API answers only keys on a Pro account (error 33). Every Last.fm call goes through
 # lastfm(), which tells a refusal (33, a bad or suspended key) from an empty answer ("artist not found" and the
 # like): a refusal is said once a build as one Problem line, never cached as nothing, and not asked again until
-# the next build. It's also kept (meta LASTFM_REFUSED_KEY) for the start-up line and Test My Sources, and cleared
+# the next build. It's also kept (meta LASTFM_REFUSED_KEY) for the start-up line, and cleared
 # by the next answer Last.fm gives.
 
 LASTFM_URL = "http://ws.audioscrobbler.com/2.0/"

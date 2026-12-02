@@ -2,7 +2,7 @@
 Honest refusal (Ben, 1 Dec 2026, sprint item 4). From 1 Dec 2026 Last.fm's API answers only keys on a Pro account
 (error 33). Every Last.fm call goes through engine.lastfm(): a refusal (33, or a bad key) is said once a build as one
 Problem line and Last.fm isn't asked again that build; "artist not found" stays an empty answer; nothing is cached as
-empty; the lines that would blame the library name Last.fm; the start-up line says it; Test My Sources leaves it out.
+empty; the lines that would blame the library name Last.fm; the start-up line says it.
 """
 
 import pytest
@@ -82,18 +82,6 @@ def test_the_start_up_line_says_it_and_an_answer_clears_it(app, said):
     lines = []
     app.engine.say_failing_sources(report=lines.append)
     assert not [x for x in lines if "Last.fm" in x], lines
-
-
-def test_test_my_sources_leaves_last_fm_out_when_refused(app, said):
-    import source_test
-    lastfm_only(app)
-    app.web.lastfm_refuses = 33
-    source_test.check_lastfm()
-    assert "lastfm" not in [c for c, _ in source_test.sources_to_test()["artists"]]
-    assert any("turned the key away" in x for x in said)
-    app.web.lastfm_refuses = None
-    source_test.check_lastfm()
-    assert "lastfm" in [c for c, _ in source_test.sources_to_test()["artists"]], "asked afresh each test"
 
 
 def test_radio_doesnt_ask_last_fm_for_genres(app, said):

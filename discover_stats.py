@@ -9,7 +9,7 @@ Reads the history every build logs (sessions and discoveries) and answers two qu
 - Gaps in Your Artists: artists you own, with the songs matched and the songs named that you don't have.
 
 (A third view, Sources, a scoreboard of what each source named and found, was dropped on 11 Nov 2026: Ben
-found nothing on it to act on, and Test My Sources already says whether a source works.)
+found nothing on it to act on.)
 
 Filters: Period, Zone (where it played, from the build kept in the Log), Genre (Radio's stations: a row
 counts under the stations of the seed artists that led to it) and Sound (an artist's own Last.fm tags,

@@ -113,4 +113,4 @@ def test_no_weak_mark_any_more(app, ui):
             walk(c)
     walk(ui.settings)
     # Similar Artists' Tidal only: each !! sits on its own source line, never in Drift's row of ticks
-    assert not marks   # the !! went in 1.18.0: Test My Sources shows the same with real figures
+    assert not marks   # the !! went in 1.18.0

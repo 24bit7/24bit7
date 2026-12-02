@@ -106,7 +106,12 @@ def test_a_stacks_filter_reaches_every_source_and_says_which_it_passes_by(app, u
     assert not ui.errors, ui.errors[0]
 
 
-def test_a_filter_no_source_has_anything_for_is_grey_in_the_list(app, ui):
+def test_a_filter_no_source_can_use_is_not_there(app, ui):
+    """
+    Guard (Ben, 2 Dec 2026, 23:26: "Hide Adaptive Selections when the only source is Deezer Radio"). A filter none
+    of the playlist's sources can use is neither a row (even while its setting is on) nor in + Add Filter's list;
+    its setting is kept, so a source that can use it brings the row back.
+    """
     import buttons
     b = buttons.add("Tops", "top")
     pick_button(ui, "Tops")
@@ -114,19 +119,25 @@ def test_a_filter_no_source_has_anything_for_is_grey_in_the_list(app, ui):
     ui.pump(0.3)
     items = offered(s)
     for code in ("tempo", "deep", "consensus", "moderator"):
-        assert items[code][2] == "off" and items[code][1].startswith("Not for "), (code, items[code])
+        assert code not in items, (code, items.get(code))
     assert items["skip"][2] == "" and items.get("hits", ("", "", ""))[2] in ("", ), "Top Tracks has Skip Tracks Played and Select From Hits"
-    s._filter_add("tempo")
-    ui.pump(0.2)
-    assert "tempo" not in shown(s), "a greyed filter can't be added"
     b = buttons.add("Radio Alone", "artists")
-    buttons.set_settings(b["id"], dict(b["settings"], SIMILAR_SOURCES="deezer_radio", ADAPTIVE_ARTISTS="off", INNER_CIRCLE_ARTISTS="0"))
+    buttons.set_settings(b["id"], dict(b["settings"], SIMILAR_SOURCES="deezer_radio", ADAPTIVE_ARTISTS="down",
+                                      INNER_CIRCLE_ARTISTS="0"))
     pick_button(ui, "Radio Alone")
     s = ui.settings
     ui.pump(0.3)
+    assert "hits" not in shown(s), "on, but Deezer Radio alone can't use it: no row"
     items = offered(s)
-    assert items["hits"][2] == "off" and items["hits"][1] == "Not for Deezer Radio.", items["hits"]
-    assert items["consensus"][2] == "off" and items["tempo"][2] == "", "Deezer Radio keeps Match Tempo"
+    assert "hits" not in items and "consensus" not in items and items["tempo"][2] == "", "Deezer Radio keeps Match Tempo"
+    assert settings_of("Radio Alone")[0]["ADAPTIVE_ARTISTS"] == "down", "kept"
+    made = buttons.add_config(b["id"], "artists")
+    buttons.set_config_settings(b["id"], 1, dict(made["configs"][0]["settings"], SIMILAR_SOURCES="deezer"))
+    pick_button(ui, "Tops")   # the page built afresh, as adding or changing a source redraws it
+    ui.pump(0.3)
+    pick_button(ui, "Radio Alone")
+    ui.pump(0.3)
+    assert "hits" in shown(ui.settings), "a source that can use it brings the row back"
     assert not ui.errors, ui.errors[0]
 
 
