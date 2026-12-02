@@ -727,9 +727,9 @@ def load_settings():
 
     # Similar Tracks: its own sources (lastfm, listenbrainz, youtube), agreement and playlist settings
     SIMILAR_TRACK_SOURCES = [x.strip().lower() for x in
-                             os.getenv("SIMILAR_TRACK_SOURCES", "lastfm,listenbrainz,youtube").split(",")
+                             os.getenv("SIMILAR_TRACK_SOURCES", SHIPPED_TRACK_SOURCES).split(",")
                              if x.strip().lower() in ("ai", "lastfm", "listenbrainz", "tidal", "youtube")]
-    SIMILAR_TRACK_MIN_AGREEMENT = _int_setting("SIMILAR_TRACK_MIN_AGREEMENT", 2, 1, 4)
+    SIMILAR_TRACK_MIN_AGREEMENT = _int_setting("SIMILAR_TRACK_MIN_AGREEMENT", SHIPPED_TRACK_AGREE, 1, 4)
     SIMILAR_TRACK_COUNT = _int_setting("SIMILAR_TRACK_COUNT", 30, 5, 100)
     SIMILAR_TRACK_PER_ARTIST = _int_setting("SIMILAR_TRACK_PER_ARTIST", 3, 1, 20)
     LISTENBRAINZ_TRACK_ALGORITHM_SETTING = os.getenv("LISTENBRAINZ_TRACK_ALGORITHM", "alltime").strip().lower()
@@ -968,6 +968,12 @@ def refresh_settings_if_changed():
 
 FIRST_RUN = False   # True when this launch created a fresh .env (new install)
 
+# Track Matching as shipped (Ben, 2 Dec 2026, "Yes, make that the default"): ListenBrainz and YouTube, neither
+# needing a key, with no agreement needed (the songs both name still come first). Measured on 62 of his seed
+# tracks against Last.fm: a median of 26 owned to its 19 (research_notes/mix_measurement_2026-12-01/).
+SHIPPED_TRACK_SOURCES = "listenbrainz,youtube"
+SHIPPED_TRACK_AGREE = 1
+
 DEFAULT_ENV = """# 24bit7 settings. Edit through the app's Settings tab (recommended) or here.
 
 # JRiver connection. Media Network must be enabled in JRiver
@@ -999,16 +1005,15 @@ OLLAMA_MODEL=
 # Recommendation sources (comma-separated: lastfm, listenbrainz, deezer, tidal, ai, youtube)
 # youtube is for SIMILAR_SOURCES only and needs no key.
 # A fresh install finds similar artists with Last.fm (built-in key), and similar
-# tracks with Last.fm and YouTube. Once you add a ListenBrainz token, tick that
-# source under Settings > Sources.
+# tracks with ListenBrainz and YouTube, neither needing a key.
 SIMILAR_SOURCES=lastfm
 TOP_TRACK_SOURCES=deezer
 LISTENBRAINZ_ALGORITHM=alltime
 # How many similar-artist sources must agree on an artist (1 = off, up to 5)
 SIMILAR_MIN_AGREEMENT=1
 # Similar Tracks sources (lastfm, listenbrainz, youtube, ai) and how many must agree on a track
-SIMILAR_TRACK_SOURCES=lastfm,youtube
-SIMILAR_TRACK_MIN_AGREEMENT=2
+SIMILAR_TRACK_SOURCES=listenbrainz,youtube
+SIMILAR_TRACK_MIN_AGREEMENT=1
 LISTENBRAINZ_TRACK_ALGORITHM=alltime
 
 # Playlist sizes and order
