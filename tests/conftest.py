@@ -139,6 +139,10 @@ def app(tmp_path, monkeypatch):
     # real default is kept on ns.voice_default_row, and tests/test_embellish_settings.py runs with it.
     voice_default_row = dict(saved_playlists.DEFAULT_ROW)
     monkeypatch.setattr(saved_playlists, "DEFAULT_ROW", dict(voice_default_row, shuffle="0"))
+    # Leaving Last.fm (sprint item 3) has been and gone in the fake world, so the window's start-up thread finds it
+    # done and touches nothing; tests/test_leave_lastfm.py clears the mark to run it
+    engine.db().execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, 'kept')", (buttons_mod.LASTFM_LEFT_KEY,))
+    engine.db().commit()
 
     def set_env(**values):
         env.update({k: str(v) for k, v in values.items()})

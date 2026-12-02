@@ -3554,6 +3554,8 @@ class PlayTab(tk.Frame):
                          name="update-check").start()
         engine.say_update_outcome(self.report)
         engine.say_failing_sources(self.report)
+        # Once: Last.fm leaves the playlists if it no longer takes the key (sprint item 3); asks Last.fm, so a thread
+        threading.Thread(target=lambda: buttons.leave_lastfm(self.report), daemon=True, name="leave-lastfm").start()
 
     def _window_visible(self):
         try:

@@ -2323,5 +2323,8 @@
   "Problem: nothing was suggested, as Last.fm turned the key away.": "Problem: Es wurde nichts vorgeschlagen, weil Last.fm den Schlüssel abgelehnt hat.",
   "Note: Select From Hits needs a ListenBrainz token (Settings > Keys), so each artist's top tracks were used.": "Hinweis: Select From Hits braucht einen ListenBrainz-Token (Einstellungen > Schlüssel), also wurden die besten Titel jedes Künstlers genommen.",
   "Their hits are counted by ListenBrainz, which needs its token (Settings > Keys): {name} plays as it is.": "Die Hits zählt ListenBrainz, und das braucht seinen Token (Einstellungen > Schlüssel): {name} läuft so, wie es ist.",
-  "Needs a ListenBrainz token, which counts the hits. It's free: Settings > Keys.": "Braucht einen ListenBrainz-Token, der die Hits zählt. Er ist kostenlos: Einstellungen > Schlüssel."
+  "Needs a ListenBrainz token, which counts the hits. It's free: Settings > Keys.": "Braucht einen ListenBrainz-Token, der die Hits zählt. Er ist kostenlos: Einstellungen > Schlüssel.",
+  "Note: Last.fm now answers only keys on a Pro account, so {count} playlist that asked it uses sources that need no key: {names}.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nimmt {count} Playlist, die es gefragt hat, Quellen ohne Schlüssel: {names}.",
+  "Note: Last.fm now answers only keys on a Pro account, so {count} playlists that asked it use sources that need no key: {names}.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen {count} Playlists, die es gefragt haben, Quellen ohne Schlüssel: {names}.",
+  "Note: Last.fm now answers only keys on a Pro account, so the settings that asked it use sources that need no key.": "Hinweis: Last.fm antwortet jetzt nur noch Schlüsseln eines Pro-Kontos, also nehmen die Einstellungen, die es gefragt haben, Quellen ohne Schlüssel."
 }

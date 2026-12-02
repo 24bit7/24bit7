@@ -20,9 +20,10 @@ console says so once.
 """
 
 import json
+import os
 import uuid
 
-from i18n import N_, t
+from i18n import N_, t, tn
 
 import engine
 
@@ -1918,3 +1919,182 @@ def describe(button):
     if any(c["filters"] and not uses_main(c) for c in cfgs):   # ticks of its own, not the Main Filter
         bits.append(t("Filters"))
     return ", ".join(bits)
+
+
+# --- Leaving Last.fm (sprint item 3, Ben, 1 Dec 2026) -------------------------------------------------------------
+# From 1 Dec 2026 Last.fm's API answers only keys on a Pro account. Once, at start-up, the key is tried: a key that
+# Last.fm still takes is left alone, with everything that uses it. Refused, or with no key, every playlist and the
+# shared settings that asked Last.fm move to sources that need no key, and the console says so once.
+#  - A config whose own kind asked Last.fm alone becomes the shipped tabs for its kind (Artist Matching: Deezer
+#    Radio and ListenBrainz; Track Matching: ListenBrainz and YouTube), its Limit To shared out as shipped
+#    (thirty gives thirty and twelve, or fifteen and fifteen), every other setting and its filters kept.
+#  - Anywhere else Last.fm was the only source (Top Tracks, Drift's own sources, Radio, the shared .env) it's
+#    replaced: Deezer for top tracks, ListenBrainz for artists, ListenBrainz and YouTube for tracks.
+#  - Where Last.fm sat beside other sources it's unticked, and Must agree comes down to what's left.
+
+LASTFM_LEFT_KEY = "lastfm_left"
+LASTFM_SWAPS = {"SIMILAR_SOURCES": ("SIMILAR_MIN_AGREEMENT", "listenbrainz"),
+                "SIMILAR_TRACK_SOURCES": ("SIMILAR_TRACK_MIN_AGREEMENT", "listenbrainz,youtube"),
+                "TOP_TRACK_SOURCES": (None, "deezer")}
+for _g in ("ARTISTS", "TRACKS", "VIBE"):
+    LASTFM_SWAPS[f"DRIFT_{_g}_ARTIST_SOURCES"] = (f"DRIFT_{_g}_ARTIST_AGREE", "listenbrainz")
+    LASTFM_SWAPS[f"DRIFT_{_g}_TRACK_SOURCES"] = (f"DRIFT_{_g}_TRACK_AGREE", "listenbrainz,youtube")
+SHIPPED_STACKS = {"artists": ("SIMILAR_SOURCES", "SIMILAR_ARTIST_TRACK_COUNT"),
+                  "tracks": ("SIMILAR_TRACK_SOURCES", "SIMILAR_TRACK_COUNT")}
+
+
+def _codes(value):
+    return [c.strip().lower() for c in str(value or "").split(",") if c.strip()]
+
+
+MAIN_SOURCE_KEYS = ("SIMILAR_SOURCES", "SIMILAR_TRACK_SOURCES", "TOP_TRACK_SOURCES")   # what a build asks (Drift's own
+                                                                                      # sources only when set to Custom)
+
+
+def _swap_lastfm(settings):
+    """Last.fm taken out of one set of settings (a config's, a Radio's or .env's). Returns the keys changed."""
+    changed = set()
+    for key, (agree, instead) in LASTFM_SWAPS.items():
+        codes = _codes(settings.get(key))
+        if "lastfm" not in codes:
+            continue
+        rest = [c for c in codes if c != "lastfm"]
+        settings[key] = ",".join(rest) if rest else instead
+        if agree and agree in settings:
+            try:
+                settings[agree] = str(max(1, min(int(settings[agree]), len(_codes(settings[key])))))
+            except ValueError:
+                settings[agree] = "1"
+        changed.add(key)
+    return changed
+
+
+def _named(keys, settings):
+    """Whether a playlist's change is worth naming: a source its builds ask, or Drift's own while set to Custom."""
+    return any(k in MAIN_SOURCE_KEYS or settings.get(k.rsplit("_", 2)[0] + "_SOURCES_MODE") == "custom" for k in keys)
+
+
+def _shipped_tabs(cfg, env):
+    """The shipped tabs that stand in for a config whose own kind asked Last.fm alone, or None for any other."""
+    kind = cfg["kind"]
+    if kind not in SHIPPED_STACKS or cfg["settings"].get(f"INNER_CIRCLE_{kind.upper()}", "0") in engine.YES:
+        return None   # Consensus asks a circle of artists one source: it gets that source, not a stack
+    key, count_key = SHIPPED_STACKS[kind]
+    if _codes(cfg["settings"].get(key, env.get(key))) != ["lastfm"]:
+        return None
+    stack = SHIPPED_ARTIST_STACK if kind == "artists" else SHIPPED_TRACK_STACK
+    agree = LASTFM_SWAPS[key][0]
+    try:
+        limit = int(cfg["settings"].get(count_key, env.get(count_key)) or 30)
+    except ValueError:
+        limit = 30
+    tabs = []
+    for code, shipped in stack:
+        settings = dict(cfg["settings"], **{key: code, agree: "1", count_key: str(max(5, round(limit * int(shipped) / 30)))})
+        _swap_lastfm(settings)   # anything else in it that asked Last.fm (its Drift's sources, say)
+        tabs.append({"kind": kind, "settings": settings, "filters": list(cfg["filters"])})
+    return tabs
+
+
+def leave_lastfm_in(items, env):
+    """
+    Last.fm taken out of every playlist (buttons, device playlists, Radio) and out of env (a dict of .env's values,
+    changed in place). Returns the names of the playlists whose builds change (Drift's own sources only count while
+    set to Custom); items are changed in place, and the caller saves them whenever anything changed.
+    """
+    names = []
+    for b in items:
+        changed, named = False, False
+        if b.get("kind") == RADIO:
+            keys = _swap_lastfm(b.setdefault("settings", {}))
+            changed, named = bool(keys), _named(keys, b["settings"])
+        else:
+            cfgs, out = configs(b), []
+            for cfg in cfgs:
+                tabs = _shipped_tabs(cfg, env)
+                if tabs is not None:
+                    out += tabs
+                    changed = named = True
+                else:
+                    keys = _swap_lastfm(cfg["settings"])
+                    changed, named = changed or bool(keys), named or _named(keys, cfg["settings"])
+                    out.append(cfg)
+            if changed:
+                b["settings"], b["filters"] = out[0]["settings"], out[0]["filters"]
+                b["configs"] = [{"kind": c["kind"], "settings": c["settings"], "filters": c["filters"]} for c in out[1:]]
+                b["mix"] = tidy_mix(b.get("mix"), len(out))
+        if named:
+            names.append(b["name"])
+    _swap_lastfm(env)
+    return names
+
+
+def _set_env_keys(updates):
+    """Sets keys in .env, keeping every other line as it is (a key not there yet goes at the end)."""
+    try:
+        with open(engine.ENV_FILE, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return
+    seen, out = set(), []
+    for line in lines:
+        key = line.split("=", 1)[0].strip() if "=" in line and not line.lstrip().startswith("#") else None
+        if key in updates:
+            out.append(f"{key}={updates[key]}")
+            seen.add(key)
+        else:
+            out.append(line)
+    out += [f"{k}={v}" for k, v in updates.items() if k not in seen]
+    with open(engine.ENV_FILE, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+
+
+def leave_lastfm(report=print):
+    """
+    Once, at start-up: if Last.fm doesn't take the key (or there is none), Last.fm leaves every playlist and the
+    shared settings, said in one line. A key Last.fm takes leaves everything as it is. Last.fm not answering at
+    all (no internet) leaves it for the next start.
+    """
+    con = engine.db()
+    if con.execute("SELECT 1 FROM meta WHERE key=?", (LASTFM_LEFT_KEY,)).fetchone():
+        return None
+    why = "none"
+    if engine.LASTFM_KEY:
+        engine.LASTFM_REFUSED = None
+        try:
+            engine.lastfm({"method": "artist.getsimilar", "artist": "Radiohead", "limit": 1})
+            why = None   # Last.fm takes the key: a Pro account, left alone
+        except engine.LastfmRefused as e:
+            why = str(e) or "pro"
+        except Exception as e:
+            engine.debug(f"Leaving Last.fm: no answer from Last.fm ({e}), so asked again at the next start")
+            return None
+    names = []
+    if why:
+        from dotenv import dotenv_values
+        try:
+            env = {k: (v or "") for k, v in dotenv_values(engine.ENV_FILE).items()}
+        except Exception:
+            env = {}
+        before = dict(env)
+        items = load()
+        was = json.dumps(items, sort_keys=True)
+        names = leave_lastfm_in(items, env)
+        if json.dumps(items, sort_keys=True) != was:
+            save(items)
+        updates = {k: v for k, v in env.items() if before.get(k) != v}
+        if updates:
+            _set_env_keys(updates)
+            for k, v in updates.items():
+                os.environ[k] = v
+            engine.load_settings()
+        if names or updates:
+            report(tn("Note: Last.fm now answers only keys on a Pro account, so {count} playlist that asked it uses "
+                      "sources that need no key: {names}.",
+                      "Note: Last.fm now answers only keys on a Pro account, so {count} playlists that asked it use "
+                      "sources that need no key: {names}.", len(names), names=engine.and_list(names))
+                   if names else t("Note: Last.fm now answers only keys on a Pro account, so the settings that asked "
+                                   "it use sources that need no key."))
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (LASTFM_LEFT_KEY, why or "kept"))
+    con.commit()
+    return names
