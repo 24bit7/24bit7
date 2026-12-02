@@ -117,33 +117,30 @@ def test_a_minus_and_a_plus_set_the_text_size_of_every_settings_screen(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
-def test_consensus_and_moderator_sit_under_the_configs(app, ui):
+def test_the_page_reads_source_selection_filters_finished_then_more_options(app, ui):
+    """1 Dec 2026: Consensus and the Moderator were sections under the configs; they're rows of Filters now."""
+    import buttons
     pick_button(ui, "Similar Artists")
     s = ui.settings
     ui.pump(0.3)
-    titles = heads(s._button_inner)
-    order = [t_ for t_ in titles if t_ in ("Source", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift")]
-    assert order == ["Source", "Playlist Selection", "Filters", "Consensus", "Moderator", "Drift"], order
-    selection = next(w for w in walk(s._button_inner) if isinstance(w, tk.Label) and w.cget("text") == "Playlist Selection")
-    inner = s._button_inner
-    block = next(w for w in ancestors(selection) if w.master is inner)   # the config box: a child of the page
-    for title in ("Consensus", "Moderator"):
-        label = next(w for w in walk(inner) if isinstance(w, tk.Label) and w.cget("text") == title)
-        assert next(w for w in ancestors(label) if w.master is inner) is not block, f"{title} is outside the config box"
-    # two matching sources: still one Consensus and one Moderator, the playlist's (1 Dec 2026; one each, by kind, before)
+    on_show = lambda: [w.cget("text") for w in sorted(   # the section titles on show, top to bottom
+        (w for w in walk(s._button_inner) if isinstance(w, tk.Label) and str(w.cget("font")) == "S24.heading"
+         and w.winfo_ismapped()), key=lambda w: w.winfo_rooty())]
+    assert on_show() == ["Source", "Playlist Selection", "Filters", "The Finished Playlist", "More Options"], on_show()
+    s._more_show(True)
+    ui.pump(0.2)
+    assert on_show()[5:] == ["Shortcut", "Drift", "Hidden Tracks", "If All Else Fails", "Run After Building"], on_show()
+    s._more_show(False)
+    # two matching sources: still one Consensus and one Moderator, the playlist's, as rows of Filters
     p = pick_button(ui, "Similar Tracks")
     s._config_add(p.button, "artists")
     ui.pump(0.5)
-    titles = [w.cget("text") for w in walk(s._button_inner)   # those on show: the other source's are built out of sight
-              if isinstance(w, tk.Label) and str(w.cget("font")) == "S24.heading" and w.winfo_ismapped()]
-    assert titles.count("Consensus") == 1 and titles.count("Moderator") == 1, titles
-    assert not [t_ for t_ in titles if t_.startswith(("Consensus for", "Moderator for"))], titles
-    # set on the playlist, it reaches both sources
-    import buttons
-    first = s._button_pages[0]
-    first.vars["INNER_CIRCLE_TRACKS"].set(True)
-    first.save()
+    titles = on_show()
+    assert not [t_ for t_ in titles if t_.startswith(("Consensus", "Moderator"))], titles
+    assert list(s._filter_host["rows"]).count("consensus") == 1 and "moderator" in s._filter_host["rows"]
+    s._filter_add("consensus")
     ui.pump(0.3)
     b = buttons.get(p.button["id"])
-    assert b["settings"]["INNER_CIRCLE_TRACKS"] == "1" and b["configs"][0]["settings"]["INNER_CIRCLE_ARTISTS"] == "1"
+    assert b["settings"]["INNER_CIRCLE_TRACKS"] == "1" and b["configs"][0]["settings"]["INNER_CIRCLE_ARTISTS"] == "1", \
+        "set on the playlist, it reaches both sources"
     assert not ui.errors, ui.errors[0]

@@ -84,8 +84,9 @@ def test_review_mode_uses_the_same_settings_unticked_shows_the_orange_box_and_sa
     assert var.get() is True, "the same settings to start"
     ticks = {w.cget("text"): w for w in walk(page) if isinstance(w, ttk.Checkbutton)}
     assert "Review Mode uses the same settings" in ticks and "Separate Settings for Review Mode" not in ticks
-    skip = ticks["Skip tracks played in the last"]
-    assert ticks["Review Mode uses the same settings"].winfo_rooty() > skip.winfo_rooty(), "on a line below Skip tracks"
+    assert "Skip tracks played in the last" not in ticks, "Skip Tracks Played is a filter you add now (1 Dec 2026)"
+    assert ticks["Review Mode uses the same settings"].winfo_rooty() > p.seed_boxes["pn"]["PN_SAMPLE_ARTISTS"].winfo_rooty(), \
+        "on a line below the Playing Now sentence"
     sb = p.seed_boxes["review_pn"]["PN_ARTISTS_PER_SAMPLE"]
     assert not sb.winfo_ismapped(), "the review lines are hidden while it's the same"
     var.set(False)

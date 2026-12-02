@@ -14,18 +14,25 @@ def setting(name, key):
     return (b.get("settings") or {}).get(key)
 
 
-def test_the_page_offers_off_prefer_strict_and_saves(app, ui):
+def test_match_tempo_is_a_filter_you_add_then_prefer_or_strict(app, ui):
+    """1 Dec 2026: a row in Filters while it's on. It was a line of Playlist Selection, Off, Prefer or Strict."""
     s = ui.settings
     pick_button(ui, "Similar Artists")
     ui.pump(0.4)
-    p = s._button_page
-    cb = p.tempo_choice
-    assert list(cb.cget("values")) == ["Off", "Prefer", "Strict"] and cb.get() == "Off"
+    assert not s._filter_on("tempo") and setting("Similar Artists", "MATCH_TEMPO_ARTISTS") in (None, "off")
+    s._filter_add("tempo")
+    ui.pump(0.3)
+    cb = s._button_page.tempo_choice
+    assert list(cb.cget("values")) == ["Prefer", "Strict"] and cb.get() == "Prefer"
+    assert setting("Similar Artists", "MATCH_TEMPO_ARTISTS") == "prefer"
     cb.set("Strict")
     cb.event_generate("<<ComboboxSelected>>")
     ui.pump(0.3)
     assert setting("Similar Artists", "MATCH_TEMPO_ARTISTS") == "strict"
+    s._filter_remove("tempo")
+    ui.pump(0.3)
+    assert setting("Similar Artists", "MATCH_TEMPO_ARTISTS") == "off" and not s._filter_on("tempo")
     pick_button(ui, "Similar Tracks")
     ui.pump(0.4)
-    assert s._button_page.tempo_choice.get() == "Off", "each config its own"
+    assert not s._filter_on("tempo"), "each playlist its own"
     assert not ui.errors, ui.errors[0]

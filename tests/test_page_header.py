@@ -44,13 +44,16 @@ def test_shortcut_is_a_section_below_the_configs_and_a_new_page_opens_on_the_nam
     s = ui.settings
     texts = labels(s._button_right)
     assert "Shortcut" in texts
-    heads = [w for w in walk(s._button_inner) if isinstance(w, tk.Label) and w.cget("text") in ("Non-stop", "Shortcut", "Hidden Tracks")
-             and str(w.cget("font")) == settings_gui.HEADING_FONT]
+    s._more_show(True)   # Shortcut is one of More Options' sections (1 Dec 2026)
+    ui.pump(0.2)
+    heads = [w for w in walk(s._button_inner) if isinstance(w, tk.Label)
+             and w.cget("text") in ("The Finished Playlist", "More Options", "Shortcut", "Hidden Tracks")
+             and str(w.cget("font")) == settings_gui.HEADING_FONT and w.winfo_ismapped()]
     order = []
     for w in sorted(heads, key=lambda w: w.winfo_rooty()):   # the section headers, top to bottom, each once
         if w.cget("text") not in order:
             order.append(w.cget("text"))
-    assert order == ["Non-stop", "Shortcut", "Hidden Tracks"], order
+    assert order == ["The Finished Playlist", "More Options", "Shortcut", "Hidden Tracks"], order
     made = buttons.add("Quiet Evening", "artists")
     s.show_playlist(made["id"], rename=True)
     ui.pump(0.6)

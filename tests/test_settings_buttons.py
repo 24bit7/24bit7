@@ -230,7 +230,8 @@ def test_a_second_source_has_its_own_tab_and_the_mix_section_appears(app, ui):
     assert pane is not None and len(pane.pages()) == 2, "a tab per source"
     names = [tab.cget("text") for tab in pane._tabs]
     assert all("Track Matching" in names[0] and "Artist Matching" in names[1] for _ in [0]), names
-    assert "Mix" in texts and "Drift from" in texts and "Continue as" in texts
+    assert "Mix" not in texts and "Drift from" not in texts, "the Mix section went with Combine (1 Dec 2026)"
+    assert "The Finished Playlist" in texts and "When This Playlist Ends" in texts and "More Options" in texts
     assert not hasattr(s._button_pages[0], "add_source") and s._add_source_link.cget("text") == "+ Add Source",         "the link moves from the Source bar to the end of the tabs"
     assert "Remove This Source" not in texts, "a standard playlist keeps its own first source"
     pane.select(1)
@@ -239,7 +240,7 @@ def test_a_second_source_has_its_own_tab_and_the_mix_section_appears(app, ui):
     pane.select(0)
     ui.pump(0.2)
     assert "Combine" not in texts and "Pattern" not in texts, "a stack of sources is shuffled (1 Dec 2026)"
-    assert "The sources are shuffled together, and nothing plays twice." in texts
+    assert s._stack_total_label.cget("text").endswith("shuffled together, and nothing plays twice.")
     assert texts.count("Drift") == drift_labels and texts.count("Non-stop") == nonstop_labels, "the whole-playlist sections show once"
     pages = s._button_pages
     assert [getattr(q, "config_kind", None) for q in pages] == ["tracks", "artists"]
@@ -248,13 +249,9 @@ def test_a_second_source_has_its_own_tab_and_the_mix_section_appears(app, ui):
     b = buttons.get(p.button["id"])
     assert b["configs"][0]["settings"]["SIMILAR_ARTIST_LIMIT"] == "9", "config 2's page saves into config 2"
     assert "SIMILAR_ARTIST_LIMIT" not in b["settings"]
-    drift_cb, cont_cb = s._mix_controls
     b = buttons.get(p.button["id"])
-    assert b["mix"]["combine"] == "shuffle" and b["mix"]["pattern"] == [1, 1]
-    cont_cb.set(cont_cb.cget("values")[1])
-    cont_cb.event_generate("<<ComboboxSelected>>")
-    ui.pump(0.5)
-    assert buttons.get(p.button["id"])["mix"]["continue_as"] == 1
+    assert b["mix"]["combine"] == "shuffle" and b["mix"]["pattern"] == [1, 1] and b["mix"]["continue_as"] == 0
+    assert "9" in s._stack_total_label.cget("text") or " + " in s._stack_total_label.cget("text"), "the total follows a save"
     monkeypatch_yes = lambda *a, **k: True
     old = messagebox.askyesno
     messagebox.askyesno = monkeypatch_yes
@@ -302,15 +299,11 @@ def test_deep_cuts_switch_on_every_button_and_the_standard_one_reaches_env(app, 
 
     def switch(page):
         return [w for w in shown(page) if isinstance(w, ttk.Combobox)
-                and tuple(w.cget("values")) == ("Off", "Spaced", "Shuffled")]
+                and tuple(w.cget("values")) == ("Spaced", "Shuffled")]   # a row in Filters: being there is being on
     pick_button(ui, "Similar Artists")
     page = inner_page(ui, "Playlist")
-    # Deep Cuts is off, so its section is closed (2 Nov 2026): click its header to open it
-    box = next(w for w in walk(page) if isinstance(w, tk.Frame) and hasattr(w, "is_open")
-               and any(c.cget("text") == "Deep Cuts" for c in w.master.winfo_children()[0].winfo_children()
-                       if isinstance(c, tk.Label)))
-    if not box.is_open():
-        box.master.winfo_children()[0].event_generate("<Button-1>")
+    if not ui.settings._filter_on("deep"):   # off: + Add Filter switches it on, and its row shows
+        ui.settings._filter_add("deep")
         ui.pump(0.3)
     switches = switch(page)
     assert len(switches) == 1
@@ -326,7 +319,8 @@ def test_deep_cuts_switch_on_every_button_and_the_standard_one_reaches_env(app, 
     page = inner_page(ui, "Playlist")
     assert len(switch(page)) == 1, "a button of your own has its own switch"
     pick_button(ui, "Artist + Guests")
-    assert len(switch(inner_page(ui, "Playlist"))) == 1,         "Artist's Top Tracks has no Deep Cuts, so they're its Artist Matching source's (1 Dec 2026: none before)"
+    assert "deep" in ui.settings._filter_host["ui"], \
+        "Artist's Top Tracks has no Deep Cuts, so they're its Artist Matching source's to add (1 Dec 2026: none before)"
     assert not ui.errors, ui.errors[0]
 
 
