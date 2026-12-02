@@ -1011,6 +1011,7 @@ TARGET_HELP = N_('This is the target number of tracks. The playlist may come out
 # How many artists a source's list is worth asking for (Ben, 1 Dec 2026, 20:31): Deezer's related artists stop
 # at twenty; ListenBrainz's list is only good near the top. Any other source, or several, up to fifty.
 ARTIST_CAPS = {"deezer": 20, "listenbrainz": 30}
+ARTIST_TRACKS = "30"   # Artist Matching's Limit To as shipped; Deezer Radio's is engine.DEEZER_RADIO_TRACKS
 RADIO_LINE_HELP = N_("Deezer Radio gives songs, not artists: about a hundred each time the seed artist's radio is "
                      "asked, different every time. 24bit7 asks two to four times, as many as it needs, and picks from "
                      "the songs you own, the ones named most often the most likely. At most: includes the seed artist.")
@@ -2776,9 +2777,21 @@ class SettingsTab(tk.Frame):
         sentence of its own, so a change to or from it draws the page again; any other change moves the artists
         boxes' caps (Deezer twenty, ListenBrainz thirty), bringing a number over the cap down to it.
         """
-        caps = [(name, key, hi) for name in ("current", "pn", "review_current", "review_pn")
+        lines = ("current", "pn", "review_current", "review_pn")
+        caps = [(name, key, hi) for name in lines
                 for key, hi in (("SIMILAR_ARTIST_LIMIT", 50), ("PN_ARTISTS_PER_SAMPLE", 20))]
+        counts = [(name, key) for name in lines for key in ("SIMILAR_ARTIST_TRACK_COUNT", "PN_SIMILAR_ARTIST_TRACK_COUNT")]
         pending = {"id": None}
+
+        def follow_default(to_radio):
+            # Deezer Radio's Limit To starts at 42 (Ben, 2 Dec 2026): a count still at the other shape's default follows
+            # the source, one you set stays as it is
+            old, new = ((ARTIST_TRACKS, str(engine.DEEZER_RADIO_TRACKS)) if to_radio
+                        else (str(engine.DEEZER_RADIO_TRACKS), ARTIST_TRACKS))
+            for name, key in counts:
+                sb = p.seed_boxes.get(name, {}).get(key)
+                if sb is not None and sb.winfo_exists() and sb.get().strip() == old:
+                    sb.setvar(str(sb.cget("textvariable")), new)
 
         def again():
             pending["id"] = None
@@ -2788,6 +2801,7 @@ class SettingsTab(tk.Frame):
         def shape(codes):
             if (codes == [engine.DEEZER_RADIO]) != radio:
                 if pending["id"] is None:
+                    follow_default(not radio)
                     pending["id"] = self.after_idle(again)
                 return
             cap = artist_cap(codes)
@@ -6173,11 +6187,12 @@ class SettingsTab(tk.Frame):
                 # Deezer Radio alone (B6, 2 Dec 2026): it gives songs, not artists, so its sentence is a number of
                 # tracks and at most so many by one artist; the build's own keys, so nothing moves when it's changed
                 current = [("tick", "SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"),
-                           ("SIMILAR_ARTIST_TRACK_COUNT", "30", 5, engine.DEEZER_RADIO_MOST),
+                           ("SIMILAR_ARTIST_TRACK_COUNT", str(engine.DEEZER_RADIO_TRACKS), 5, engine.DEEZER_RADIO_MOST),
                            t("tracks from the seed artist's radio, at most"), ("TRACKS_PER_ARTIST_PICK", "3", 1, 20),
                            t("by one artist")]
                 pn = [("tick", "PN_SIMILAR_ARTIST_TRACK_LIMIT", "1"), t("Limit To"),
-                      ("PN_SIMILAR_ARTIST_TRACK_COUNT", "30", 5, engine.DEEZER_RADIO_MOST), t("tracks, sample"),
+                      ("PN_SIMILAR_ARTIST_TRACK_COUNT", str(engine.DEEZER_RADIO_TRACKS), 5, engine.DEEZER_RADIO_MOST),
+                      t("tracks, sample"),
                       ("PN_SAMPLE_ARTISTS", "5", 1, 20), t("artists from Playing Now, at most"),
                       ("PN_TRACKS_PER_ARTIST_PICK", "3", 1, 20), t("by one artist")]
             else:

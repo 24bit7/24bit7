@@ -2908,6 +2908,8 @@ DEEZER_RADIO_NAME = "Deezer Radio"
 DEEZER_RADIO_ASKS = (2, 4)     # times one artist's radio is asked in a build: at least, and at most
 DEEZER_RADIO_SHARED = (1, 2)   # the same when several artists seed (a sample of Playing Now, a multi-value artist)
 DEEZER_RADIO_MOST = 50         # the most tracks a Deezer Radio build is asked for (Ben, 1 Dec 2026): four askings give plenty
+DEEZER_RADIO_TRACKS = 42       # its Limit To when picked (Ben, 2 Dec 2026, "It's got to be 42"): four askings own a median
+                               # of 79, and a build gathers twice what it wants, so the radio's ranking still decides
 
 
 def deezer_radio(artist_name):

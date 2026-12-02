@@ -211,3 +211,34 @@ def test_deezer_radio_alone_has_its_own_sentence_and_the_artists_boxes_stop_at_t
     assert "It runs the numbers in this colour above." not in notes, "so it doesn't say it colours them"
     assert buttons.standard("artists")["settings"]["SIMILAR_ARTIST_LIMIT"] == "20", "kept for when another source is picked"
     assert not ui.errors, ui.errors[0]
+
+
+def test_deezer_radio_starts_at_42_tracks_and_a_number_you_set_stays(app, ui):
+    """
+    Ben, 2 Dec 2026 ("It's got to be 42"): picking Deezer Radio takes Limit To from Artist Matching's thirty to 42, on
+    both seed lines; picking another source takes it back. A number you've set yourself is left alone either way.
+    """
+    import buttons
+    count = lambda p, name="current": p.seed_boxes[name][
+        "SIMILAR_ARTIST_TRACK_COUNT" if name == "current" else "PN_SIMILAR_ARTIST_TRACK_COUNT"].get()
+    saved = lambda key="SIMILAR_ARTIST_TRACK_COUNT": buttons.standard("artists")["settings"].get(key)
+    p = pick_button(ui, "Similar Artists")
+    assert count(p) == "30"
+    p.source_pick("deezer_radio")
+    ui.pump(0.4)
+    p = ui.settings._button_page
+    assert count(p) == "42" and count(p, "pn") == "42", (count(p), count(p, "pn"))
+    assert saved() == "42"
+    p.source_pick("deezer")
+    ui.pump(0.4)
+    p = ui.settings._button_page
+    assert count(p) == "30" and saved() == "30", "back to Artist Matching's own"
+    box = p.seed_boxes["current"]["SIMILAR_ARTIST_TRACK_COUNT"]
+    box.delete(0, "end")
+    box.insert(0, "25")
+    ui.pump(0.3)
+    p.source_pick("deezer_radio")
+    ui.pump(0.4)
+    p = ui.settings._button_page
+    assert count(p) == "25" and count(p, "pn") == "42", "your own number stays"
+    assert not ui.errors, ui.errors[0]
