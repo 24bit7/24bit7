@@ -32,6 +32,7 @@ import ai_usage
 import i18n
 import tabs
 import radio
+import source_info
 import tour
 from tabs import TabbedPane, PALETTE, FlatButton, TCombobox, NamePrompt, PromptWindow, PickRow
 from multiroom import clockcheck, fetch as mr_fetch, mcws as mr_mcws, output as mr_output, profiles as mr_profiles
@@ -2153,6 +2154,7 @@ class SettingsTab(tk.Frame):
                 tk.Label(row, text="AI", fg=PALETTE["ai_purple"], font=LABEL_FONT).pack(side="left")
                 tk.Label(row, text=t("An AI Playlist comes from the AI alone."), fg=PALETTE["help_fg"],
                          font=HELP_FONT).pack(side="left", padx=(10, 0))
+                self._source_info_link(p, box, 1, "vibe", lambda: "ai")
             if len(cfgs) == 1:
                 self._fill_playlist(block, p, kind, where_=places)
             else:   # the whole-playlist sections from the first source that has each; Drift and Non-stop follow the Mix
@@ -2597,7 +2599,62 @@ class SettingsTab(tk.Frame):
             p.source_list = state["list"]
         button.bind("<Button-1>", open_list)
         p.source_button, p.source_pick, p.source_open, p.source_shown = button, pick, open_list, shown
+        self._source_info_link(p, box, r, kind, lambda: one() or SEVERAL)
         refresh()
+
+    def _source_info_link(self, p, box, r, kind, which):
+        """Source Info, at the right of a source's Source row, under Remove This Source (Ben, 1 Dec 2026)."""
+        box.grid_columnconfigure(5, weight=1)   # so the row's far end is the section's
+        link = tk.Label(box, text=t("Source Info"), fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
+        link.grid(row=r, column=0, columnspan=6, sticky="e")
+        link.bind("<Button-1>", lambda e: self._source_info(kind, which()))
+        Tooltip(link, t("What this source gives, what it's good at, what to watch for and what it needs."))
+        p.source_info = link
+        p.source_info_open = lambda: self._source_info(kind, which())
+
+    def _source_info(self, kind, code):
+        """
+        The Source Info window: a short note on the shape of a source, for the kind of build it's picked for
+        (source_info.py). One at a time; opening another replaces it. Returns the window, or None when there's
+        no note for that source and kind.
+        """
+        old = getattr(self, "_source_info_win", None)
+        if old is not None and old.winfo_exists():
+            old.destroy()
+        rows = source_info.note(kind, code)
+        if not rows:
+            return None
+        names = dict(SIMILAR_SOURCE_NAMES, **{SEVERAL: t("Several Sources")})
+        win = self._source_info_win = tk.Toplevel(self)
+        win.title(t("Source Info"))
+        win.transient(self.winfo_toplevel())
+        win.resizable(False, False)
+        body = tk.Frame(win, padx=18, pady=14)
+        body.pack(fill="both", expand=True)
+        title = tk.Label(body, text=t("{source} for {kind}", source=names.get(code, code), kind=t(buttons.KIND_LABELS[kind])),
+                         font=HEADING_FONT, fg=PALETTE["ai_purple"] if code == "ai" else PALETTE["section_fg"])
+        title.grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        win.fields = {}
+        for n, (label, text) in enumerate(rows, start=1):
+            tk.Label(body, text=label, fg=PALETTE["help_fg"], anchor="nw").grid(row=n, column=0, sticky="nw", padx=(0, 14), pady=3)
+            value = tk.Label(body, text=text, wraplength=scaled(body, 380), justify="left", anchor="w")
+            value.grid(row=n, column=1, sticky="w", pady=3)
+            win.fields[label] = value
+        close = ttk.Button(body, text=t("Close"), command=win.destroy)
+        close.grid(row=len(rows) + 1, column=0, columnspan=2, sticky="e", pady=(12, 0))
+        win.title_label = title
+        win.bind("<Escape>", lambda e: win.destroy())
+        tabs.use_fonts(win)
+        try:
+            tabs.dark_title_bar(win)
+        except Exception:
+            pass
+        win.update_idletasks()
+        top = self.winfo_toplevel()
+        x = top.winfo_rootx() + max(0, (top.winfo_width() - win.winfo_reqwidth()) // 2)
+        y = top.winfo_rooty() + max(0, (top.winfo_height() - win.winfo_reqheight()) // 3)
+        win.geometry(f"+{x}+{y}")
+        return win
 
     def _source_names(self, cfgs, env):
         """

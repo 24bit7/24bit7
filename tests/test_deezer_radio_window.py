@@ -118,3 +118,44 @@ def test_a_stacks_tab_takes_its_sources_name(app, ui):
     ui.pump(0.3)
     assert [tab.cget("text") for tab in s._source_pane._tabs] == ["Deezer", "Deezer 2"], "a name that comes again is numbered"
     assert not ui.errors, ui.errors[0]
+
+
+def test_source_info_says_what_the_source_is_like_for_this_kind(app, ui):
+    import source_info
+    s = ui.settings
+    p = pick_button(ui, "Similar Artists")
+    p.source_pick("deezer_radio")
+    ui.pump(0.3)
+    assert p.source_info.cget("text") == "Source Info"
+    assert p.source_info.winfo_rootx() > p.source_button.winfo_rootx() + 200, "at the right of the Source row"
+    win = p.source_info_open()
+    ui.pump(0.2)
+    assert win.title_label.cget("text") == "Deezer Radio for Artist Matching"
+    assert list(win.fields) == ["Gives", "Good at", "Watch for", "Needs"]
+    assert win.fields["Gives"].cget("text").startswith("Songs, not artists")
+    assert "It knows the artist, not the song." in win.fields["Watch for"].cget("text"), "every artist-only source says so"
+    assert win.fields["Needs"].cget("text") == "Nothing."
+    p.source_pick("several")
+    again = p.source_info_open()
+    ui.pump(0.2)
+    assert not win.winfo_exists() and again.title_label.cget("text") == "Several Sources for Artist Matching", "one at a time"
+    again.destroy()
+    p = pick_button(ui, "Similar Tracks")
+    p.source_pick("listenbrainz")
+    win = p.source_info_open()
+    ui.pump(0.2)
+    assert win.title_label.cget("text") == "ListenBrainz for Track Matching"
+    assert "about one song in five" in win.fields["Watch for"].cget("text")
+    win.destroy()
+    p = pick_button(ui, "AI Playlist")
+    win = p.source_info_open()
+    ui.pump(0.2)
+    assert win.title_label.cget("text") == "AI for AI Playlist"
+    win.destroy()
+    # every source a kind offers has its note
+    import settings_gui
+    for kind, names, purpose in (("artists", settings_gui.SIMILAR_SOURCE_NAMES, "similar"),
+                                 ("tracks", settings_gui.TRACK_SOURCE_NAMES, "similar"), ("top", settings_gui.TOP_SOURCE_NAMES, "top")):
+        for code, *_ in s._source_items(kind, names, purpose):
+            assert len(source_info.note(kind, code)) == 4, (kind, code)
+    assert not ui.errors, ui.errors[0]
