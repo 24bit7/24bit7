@@ -79,6 +79,9 @@ def test_headliner_carries_on_alone_when_guests_run_short(app, monkeypatch):
     # gives nothing and the test saw six tracks, about one run in four (it stopped the 1.33.0 build, 10 Nov 2026).
     # The pick isn't what this test is about, so it takes the first.
     monkeypatch.setattr(e.random, "sample", lambda names, n: list(names)[:n])
+    # Since Select From Hits (25 Nov 2026) the pick is shuffled, not sampled, so the same one run in four came back
+    # (it failed three GitHub runs in a row on 1 Dec 2026). No shuffle here: Queen's pick is her first hit.
+    monkeypatch.setattr(e.random, "shuffle", lambda items: None)
     r = app.Lines()
     buttons.run(headliner(app), report=r, seed_info=seed(app, "The Beatles"))
     titles = app.jriver.titles("Speakers")
