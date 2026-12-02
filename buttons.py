@@ -1157,10 +1157,12 @@ def ship_tracks(b):
     return b
 
 
-# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio for thirty, which
-# reaches furthest and owns most, then ListenBrainz for twelve, which knows the big names; neither needs a key.
-# Measured 1 Dec 2026 on 111 of his seed artists (research_notes/mix_measurement_2026-12-01/). (source, Limit To)
-SHIPPED_ARTIST_STACK = (("deezer_radio", "30"), ("listenbrainz", "12"))
+# Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): Deezer Radio at its own Limit To,
+# 42 (Ben, 17:39: "No, Deezer 42"), which reaches furthest and owns most, then ListenBrainz for twelve, which knows
+# the big names; neither needs a key. Measured 1 Dec 2026 on 111 of his seed artists
+# (research_notes/mix_measurement_2026-12-01/). (source, Limit To)
+SHIPPED_ARTIST_STACK = (("deezer_radio", str(engine.DEEZER_RADIO_TRACKS)), ("listenbrainz", "12"))
+SHIPPED_PER = 30   # the Limit To a single source ships with, which the shipped tabs' figures are shared out from
 
 
 def ship_artists(b):
@@ -1927,7 +1929,7 @@ def describe(button):
 # shared settings that asked Last.fm move to sources that need no key, and the console says so once.
 #  - A config whose own kind asked Last.fm alone becomes the shipped tabs for its kind (Artist Matching: Deezer
 #    Radio and ListenBrainz; Track Matching: ListenBrainz and YouTube), its Limit To shared out as shipped
-#    (thirty gives thirty and twelve, or fifteen and fifteen), every other setting and its filters kept.
+#    (thirty gives forty-two and twelve, or fifteen and fifteen), every other setting and its filters kept.
 #  - Anywhere else Last.fm was the only source (Top Tracks, Drift's own sources, Radio, the shared .env) it's
 #    replaced: Deezer for top tracks, ListenBrainz for artists, ListenBrainz and YouTube for tracks.
 #  - Where Last.fm sat beside other sources it's unticked, and Must agree comes down to what's left.
@@ -1990,7 +1992,10 @@ def _shipped_tabs(cfg, env):
         limit = 30
     tabs = []
     for code, shipped in stack:
-        settings = dict(cfg["settings"], **{key: code, agree: "1", count_key: str(max(5, round(limit * int(shipped) / 30)))})
+        share = max(5, round(limit * int(shipped) / SHIPPED_PER))
+        if code == "deezer_radio":
+            share = min(share, engine.DEEZER_RADIO_MOST)   # one asking gives a hundred at most; 50 is its box's top
+        settings = dict(cfg["settings"], **{key: code, agree: "1", count_key: str(share)})
         _swap_lastfm(settings)   # anything else in it that asked Last.fm (its Drift's sources, say)
         tabs.append({"kind": kind, "settings": settings, "filters": list(cfg["filters"])})
     return tabs

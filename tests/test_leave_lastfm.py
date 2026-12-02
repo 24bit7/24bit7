@@ -45,7 +45,7 @@ def test_refused_moves_every_playlist_to_free_sources_and_says_so_once(app, b):
     lines = []
     names = b.leave_lastfm(report=lines.append)
     artists, tracks, top = b.standard("artists"), b.standard("tracks"), b.standard("top")
-    assert sources(b, artists) == [("deezer_radio", "40"), ("listenbrainz", "16")], "the shipped tabs, 40 shared as 30 to 12"
+    assert sources(b, artists) == [("deezer_radio", "50"), ("listenbrainz", "16")], "the shipped tabs, 40 shared as 42 to 12, Deezer Radio at most 50"
     assert [c["settings"]["SIMILAR_TRACK_SOURCES"] for c in b.configs(tracks)] == ["listenbrainz"]
     assert tracks["settings"]["SIMILAR_TRACK_MIN_AGREEMENT"] == "1", "two must agree, one source left"
     assert top["settings"]["TOP_TRACK_SOURCES"] == "deezer"

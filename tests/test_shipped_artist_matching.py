@@ -1,6 +1,6 @@
 """
 Artist Matching as shipped (Ben, 2 Dec 2026, "Yes, ship that", sprint item 7b): a tab for Deezer Radio, Limit To
-thirty, and a tab for ListenBrainz, Limit To twelve, neither needing a key. Before it a fresh install asked Last.fm
+forty-two (Ben, 17:39: "No, Deezer 42"), and a tab for ListenBrainz, Limit To twelve, neither needing a key. Before it a fresh install asked Last.fm
 alone, and Last.fm's API now needs Pro. The setting on its own (Radio, Embellish, a new playlist) is ListenBrainz.
 Radio and Consensus need artists, not songs, so they never take Deezer Radio from it.
 """
@@ -15,7 +15,7 @@ def tabs_of(b):
             for c in buttons.configs(b)]
 
 
-SHIPPED = [("artists", "deezer_radio", "30", "1"), ("artists", "listenbrainz", "12", "1")]
+SHIPPED = [("artists", "deezer_radio", "42", "1"), ("artists", "listenbrainz", "12", "1")]
 
 
 def test_a_fresh_env_asks_listenbrainz_with_no_key(app):
