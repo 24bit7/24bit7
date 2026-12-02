@@ -105,7 +105,8 @@ def test_a_pillars_own_songs_come_at_random_from_its_best_known_five(app, radio,
     radio.find({"id": "1", "name": "Rock", "pillars": ["The Beatles", "Queen", "The Hollies"], "centroid": {}},
                app.Lines())
     pillar_calls = [c for c in calls if c[0] in ("The Beatles", "Queen", "The Hollies")]
-    assert pillar_calls and all(c[1] == 2 and c[2] == radio.PILLAR_SONGS == 5 for c in pillar_calls), pillar_calls
+    # one at a time until the round's first song is found (Match Tempo follows it, 1 Dec 2026), then two
+    assert pillar_calls and all(c[1] in (1, 2) and c[2] == radio.PILLAR_SONGS == 5 for c in pillar_calls), pillar_calls
 
 
 def test_an_older_analysis_is_cut_again_at_the_next_press(app, radio, monkeypatch):

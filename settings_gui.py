@@ -2311,6 +2311,7 @@ class SettingsTab(tk.Frame):
         self._radio_stations_section(shared)
         env = dict(read_env())
         env.update(button.get("settings") or {})
+        env["MATCH_TEMPO_ARTISTS"] = (button.get("settings") or {}).get("MATCH_TEMPO_ARTISTS", "off")   # as run_radio
         p = ProfilePage("button", None, env, {}, lambda *_: None)
         p.button, p.columns = button, False
         p.config_index, p.config_kind = 0, buttons.RADIO
@@ -6289,6 +6290,7 @@ class SettingsTab(tk.Frame):
             p.vars["TRACKS_PER_ARTIST_POOL"].trace_add("write", lambda *a: sync_pick_limit(p))
             adaptive()
             recent("artists")
+            tempo("artists")   # near the BPM of the pillar song that starts each round (1 Dec 2026)
             deep_cuts("artists")
             nonstop("artists")
             hidden("artists")

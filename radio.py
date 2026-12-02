@@ -993,6 +993,8 @@ def _owned_top(artist, have, played, limit, pool=None, seen=None, report=None):
     """
     import library
     out = []
+    tempo = engine.current_tempo()   # Strict is played.pick's own; Prefer orders the pick here
+    prefer = tempo is not None and tempo.mode == "prefer"
     top, _label = engine.blended_top_tracks(artist, limit=max(limit, pool or 0, engine.TRACKS_PER_ARTIST_POOL))
     if pool and report is not None:
         titles, cut, used = engine.select_from_hits(artist, [title for title, _ in top[:pool]], limit, report)
@@ -1000,7 +1002,7 @@ def _owned_top(artist, have, played, limit, pool=None, seen=None, report=None):
             by = dict(top)
             owned = []
             for title in titles:
-                if len(owned) >= cut:
+                if len(owned) >= cut and not prefer:   # Match Tempo's Prefer looks at every hit, then the closest
                     break
                 key = library.find_track_key(artist, title)
                 if seen is not None:
@@ -1008,7 +1010,7 @@ def _owned_top(artist, have, played, limit, pool=None, seen=None, report=None):
                 key = played.pick(key) if key and str(key) not in have else None
                 if key and str(key) not in have and str(key) not in owned:
                     owned.append(str(key))
-            return owned
+            return tempo.order(owned, str)[:cut] if prefer else owned
     if pool:
         owned = []
         for title, sources in top[:pool]:
@@ -1019,6 +1021,8 @@ def _owned_top(artist, have, played, limit, pool=None, seen=None, report=None):
             if key and str(key) not in have and str(key) not in owned:
                 owned.append(str(key))
         random.shuffle(owned)
+        if prefer:   # closest in tempo first, the shuffle breaking ties
+            owned = tempo.order(owned, str)
         out = owned[:limit]
         if len(out) >= limit:
             return out
@@ -1095,12 +1099,17 @@ def find(lane_, report, minutes=TARGET_MINUTES, avoid=(), own=None, first=None, 
                                 minutes=minutes, artist=joining[0], count=len(circle) + 1, most=CIRCLE_MAX))
             for p in joining:   # a couple of each pillar's own, at random from its best known five
                 report("  " + t("Pillar: {artist}...", artist=p))
-                for key in _owned_top(p, have, played, 2, pool=PILLAR_SONGS, seen=seen_for(p, p)):
-                    have.add(key)
-                    picks.append(key)
-                    own.append(key)
-                    if first is not None and len(picks) == 1:
-                        first(key)
+                for n in (1, 1) if not picks else (2,):   # the round's first song alone, so Match Tempo can follow it
+                    for key in _owned_top(p, have, played, n, pool=PILLAR_SONGS, seen=seen_for(p, p)):
+                        have.add(key)
+                        picks.append(key)
+                        own.append(key)
+                        if len(picks) == 1:
+                            if first is not None:
+                                first(key)
+                            # Match Tempo (Ben, 1 Dec 2026, sprint item 7a): Radio has no seed track, so the round
+                            # keeps near the BPM of the pillar song that starts it, by Artist Matching's rules
+                            engine.TempoMatch("artists", [key], report)
             for p in joining:
                 found, _label = engine.blended_similar_artists(p, limit=30, report=report)
                 lists[engine.artist_key(p)] = [a for a, _ in found]

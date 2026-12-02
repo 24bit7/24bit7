@@ -36,7 +36,7 @@ def test_radio_page_shows_its_own_sections(app, ui):
     s = ui.settings
     texts = texts_of(s)
     for here in ("This Button", "Station", "All Radio Buttons", "Stations", "Show", "Sources", "Must agree",
-                 "Playlist Selection", "Each Round", "Filters", "Moderator", "Deep Cuts"):
+                 "Playlist Selection", "Each Round", "Match Tempo", "Filters", "Moderator", "Deep Cuts"):
         assert here in texts, (here, texts)
     if hotkeys.AVAILABLE:
         assert "Shortcut" in texts
@@ -53,10 +53,13 @@ def test_what_the_page_sets_is_saved_on_radio(app, ui):
     p.vars["TRACKS_PER_ARTIST_PICK"].set("4")
     ui.pump(0.2)
     p.vars["AI_MODERATOR_ARTISTS"].set("Strict")
+    assert p.vars["MATCH_TEMPO_ARTISTS"].get() == "off", "Radio starts Off"
+    p.vars["MATCH_TEMPO_ARTISTS"].set("prefer")
     p.save()
     saved = buttons.get(made["id"])["settings"]
     assert saved["TRACKS_PER_ARTIST_PICK"] == "4" and saved["TRACKS_PER_ARTIST_POOL"] == "8", saved
     assert saved["AI_MODERATOR_ARTISTS"] == "strict"
+    assert saved["MATCH_TEMPO_ARTISTS"] == "prefer", "Match Tempo on Radio (1 Dec 2026)"
     assert set(saved) <= set(buttons.RADIO_KEYS), "only Radio's keys"
     assert buttons.get(made["id"])["kind"] == "radio" and buttons.configs(buttons.get(made["id"])) == []
     assert not ui.errors, ui.errors[0]

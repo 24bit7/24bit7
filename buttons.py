@@ -78,7 +78,8 @@ RADIO = "radio"
 RADIO_LABEL = N_("Radio")
 RADIO_KEYS = ["SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "LISTENBRAINZ_ALGORITHM", "TRACKS_PER_ARTIST_POOL",
               "TRACKS_PER_ARTIST_PICK", "SKIP_PLAYED_ARTISTS", "SKIP_PLAYED_ARTISTS_DAYS", "AI_MODERATOR_ARTISTS",
-              "DEEP_CUTS_ARTISTS", "DEEP_CUTS_ARTISTS_SHARE", "ADAPTIVE_ARTISTS"]
+              "DEEP_CUTS_ARTISTS", "DEEP_CUTS_ARTISTS_SHARE", "ADAPTIVE_ARTISTS",
+              "MATCH_TEMPO_ARTISTS"]   # Match Tempo on Radio (1 Dec 2026): Off unless set on Radio's own page
 RADIO_GROUP = "artists"   # whose keys those are, for Simple's layer and the More Options switches
 RADIO_ADOPTED_KEY = "radio_playlist"   # meta: Radio has been made a playlist once (the 1.31.0 upgrade, or a fresh install)
 
@@ -1191,7 +1192,7 @@ def radio_settings(base=None):
     """
     base = standard("artists") if base is None else base
     settings = {k: v for k, v in ((base or {}).get("settings") or {}).items() if k in RADIO_KEYS}
-    settings.update({"AI_MODERATOR_ARTISTS": "off", "DEEP_CUTS_ARTISTS": "off"})
+    settings.update({"AI_MODERATOR_ARTISTS": "off", "DEEP_CUTS_ARTISTS": "off", "MATCH_TEMPO_ARTISTS": "off"})
     return without_deezer_radio(settings)
 
 
@@ -1788,6 +1789,7 @@ def run_radio(button, report=print, lane_id=None):
     previous = dict(engine.PROFILE)
     before = engine.BUILD_BUTTON
     settings = dict(button.get("settings") or {})
+    settings.setdefault("MATCH_TEMPO_ARTISTS", "off")   # a Radio from before Match Tempo: not Artist Matching's from .env
     settings.update(overrides.layer(button, RADIO_GROUP, settings))
     engine.use_profile(dict(settings, **previous))
     engine.FILTER_IDS = filter_ids(button)
