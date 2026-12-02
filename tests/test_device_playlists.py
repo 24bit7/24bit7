@@ -175,6 +175,27 @@ def test_the_upgrade_keeps_what_every_phrase_ran(app):
     assert devices.load()[DOT]["use"]["music_like"] == devices.OWN
 
 
+def test_the_upgrade_points_only_at_playlists_in_the_list_it_saves(app, monkeypatch):
+    """
+    2 Dec 2026: on the Dev copy's first start after the upgrade, every phrase that ran a standard came out
+    pointing at playlists that weren't there (the house copy's standards' ids), so the devices fell back to Own
+    Settings. Cause not found; the upgrade now takes the standards from the same list it saves, not a second read.
+    """
+    import buttons
+    import devices
+    hear(app)
+    buttons.load()   # a fresh install's first load marks the upgrade done: clear it after
+    con = app.engine.db()
+    con.execute("DELETE FROM meta WHERE key=?", (devices.USE_KEY,))
+    con.commit()
+    monkeypatch.setattr(buttons, "standard", lambda kind: {"id": "ghost-" + kind, "kind": kind})
+    use = devices.load()[ECHO]["use"]
+    ids = {b["id"] for b in buttons.load()}
+    assert all(v in ids for v in use.values()), use
+    monkeypatch.undo()
+    assert use["music_like"] == buttons.standard("artists")["id"]
+
+
 def test_an_older_profile_put_back_is_upgraded_too(app):
     import buttons
     import devices

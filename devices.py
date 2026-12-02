@@ -113,6 +113,11 @@ def _adopt_use():
     heard = dict(_heard())
     items = buttons.load()
     by_id = {b["id"]: b for b in items}
+    standards = {}   # from the list saved below, so a phrase never points at a playlist another read made
+    for b in items:
+        if b.get("kind") in PHRASE_KINDS.values() and not b.get("device"):
+            if b.get("standard") == b["kind"] or b["kind"] not in standards:
+                standards[b["kind"]] = b
     renamed = False
     for device_id in (set(data) | set(heard)) if first else waiting:
         record = data.get(device_id) or tidy({})
@@ -127,7 +132,7 @@ def _adopt_use():
                 renamed = True
             else:
                 record["buttons"][phrase] = None
-                target = chosen if chosen is not None else buttons.standard(PHRASE_KINDS[phrase])
+                target = chosen if chosen is not None and not chosen.get("device") else standards.get(PHRASE_KINDS[phrase])
                 use[phrase] = target["id"] if target is not None else OWN
         record["use"] = use
         data[device_id] = record
