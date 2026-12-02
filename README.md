@@ -277,7 +277,7 @@ Every response from every source is cached in a local SQLite database with a con
 
 Choose a source on each playlist's page, or stack several. Deezer, Deezer Radio, ListenBrainz and YouTube Music need no keys, so 24bit7 works out of the box: Similar Artists ships as Deezer Radio, Track Matching as ListenBrainz and YouTube Music.
 
-Not sure which to choose? **Source Info** on a playlist's page says what each source gives, is good at and needs, and **Test My Sources**, under Settings > Other, tests every source against your own library, overall and genre by genre.
+Not sure which to choose? **Source Info** on a playlist's page says what each source gives, is good at and needs.
 
 ---
 
@@ -308,6 +308,11 @@ Your keys and history live in two files next to the exe: `.env` (settings and ke
 All settings live in a `.env` file next to the app. The Settings tab is the intended way to edit it, but it is plain text if you prefer.
 
 ---
+
+## What's new in 1.46.2
+
+- **Only the filters that do something.** A filter none of a playlist's sources can use no longer shows: Adaptive Selections is gone from a playlist that asks Deezer Radio alone, and from + Add Filter there. Its setting is kept for a source that can use it.
+- **Test My Sources is gone.** Its score measured how many of a source's suggestions you own, which rewards the loosest source rather than the best playlist. Source Info on a playlist's page says what each source is good at.
 
 ## What's new in 1.46.1
 

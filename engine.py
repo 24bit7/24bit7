@@ -31,7 +31,7 @@ def app_dir():
 
 
 APP_DIR = app_dir()
-VERSION = "1.46.1"
+VERSION = "1.46.2"
 
 
 def git_branch(folder):
