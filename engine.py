@@ -615,21 +615,6 @@ AI_PROVIDER, OPENAI_API_KEY, GEMINI_API_KEY = "anthropic", "", ""   # set by loa
 OLLAMA_URL, OLLAMA_MODEL = OLLAMA_DEFAULT_URL, ""
 
 
-def _builtin_key(name):
-    """
-    A key build.bat packed into the release from Ben's .env (builtin_keys.py,
-    never in git), used when the user hasn't entered their own. Blank when run
-    from source.
-    """
-    try:
-        import builtin_keys
-    except ImportError:
-        return ""
-    return (getattr(builtin_keys, name, "") or "").strip()
-
-
-BUILTIN_LASTFM_KEY = _builtin_key("LASTFM_API_KEY")
-
 
 def _float_env(name, default):
     try:
@@ -688,7 +673,7 @@ def load_settings():
     # Settings > Other > Devices (Ben, 25 Nov 2026): On, the Devices tab shows while a phone answers; Off, never
     # by itself (a phone charging by USB doesn't bring it up), though Save's Copy Tracks To still works
     DEVICES_TAB = (os.getenv("DEVICES_TAB") or "on").strip().lower() != "off"
-    LASTFM_KEY = (os.getenv("LASTFM_API_KEY") or "").strip() or BUILTIN_LASTFM_KEY   # the user's own key wins
+    LASTFM_KEY = (os.getenv("LASTFM_API_KEY") or "").strip()   # the user's own (a release carries none since 2 Dec 2026)
     LISTENBRAINZ_TOKEN = os.getenv("LISTENBRAINZ_TOKEN")
     DISCOGS_TOKEN = os.getenv("DISCOGS_TOKEN")
     TIDAL_CLIENT_ID = (os.getenv("TIDAL_CLIENT_ID") or "").strip()
@@ -1000,9 +985,8 @@ JRIVER_HOST=127.0.0.1:52199
 JRIVER_USER=
 JRIVER_PASS=
 
-# Service keys. Deezer and YouTube need no keys, and the release comes with a
-# Last.fm key built in, so 24bit7 works out of the box. A Last.fm key of your own
-# entered here is used instead of the built-in one.
+# Service keys. Deezer, ListenBrainz and YouTube need no keys, so 24bit7 works out
+# of the box. Since December 2026 Last.fm only answers keys on a Pro account.
 # The notes in Settings > Keys explain how to get each of these (all free except
 # the paid AI providers, which are pay-as-you-go; Ollama is free).
 LASTFM_API_KEY=
@@ -1022,7 +1006,7 @@ OLLAMA_MODEL=
 
 # Recommendation sources (comma-separated: lastfm, listenbrainz, deezer, tidal, ai, youtube)
 # youtube is for SIMILAR_SOURCES only and needs no key.
-# A fresh install finds similar artists with Last.fm (built-in key), and similar
+# A fresh install finds similar artists with Last.fm, and similar
 # tracks with ListenBrainz and YouTube, a tab each, neither needing a key.
 SIMILAR_SOURCES=lastfm
 TOP_TRACK_SOURCES=deezer

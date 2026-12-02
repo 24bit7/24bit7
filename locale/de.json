@@ -294,7 +294,7 @@
   "Create Playlist": "Playlist erstellen",
   "Create Tidal Playlist": "Tidal-Playlist erstellen",
   "Create YouTube Playlist": "YouTube-Playlist erstellen",
-  "Create an API account at last.fm/api (Get an API account).\nYour key is shown on your account's API page. It's free.\n24bit7 comes with a key built in, so this is optional.\nA key of your own is used instead when you fill it in.": "Leg auf last.fm/api ein API-Konto an (Get an API account).\nDein Schlüssel steht auf der API-Seite deines Kontos. Er ist kostenlos.\n24bit7 bringt einen eigenen Schlüssel mit, das hier ist also optional.\nTrägst du einen eigenen ein, wird stattdessen dieser verwendet.",
+  "Create an API account at last.fm/api (Get an API account).\nYour key is shown on your account's API page.\nSince December 2026 Last.fm only answers keys on a Pro account.\nIt's optional: Deezer, ListenBrainz and YouTube need no key.": "Leg auf last.fm/api ein API-Konto an (Get an API account).\nDein Schlüssel steht auf der API-Seite deines Kontos.\nSeit Dezember 2026 antwortet Last.fm nur noch auf Schlüssel eines Pro-Kontos.\nEr ist optional: Deezer, ListenBrainz und YouTube brauchen keinen Schlüssel.",
   "Created a starter settings file: {env_file}": "Einstellungsdatei für den Anfang angelegt: {env_file}",
   "Credited on each track:": "Mitwirkende pro Titel:",
   "Credited on the album:": "Mitwirkende auf dem Album:",
