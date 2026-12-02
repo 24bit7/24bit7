@@ -217,7 +217,26 @@ def test_drift_runs_when_short(app):
     r = app.Lines()
     app.engine.create_similar_playlist(report=r, seed_info=seed(app, "The Beatles", "Here Comes The Sun"))
     assert r.has("Drift"), r.text()
-    assert len(app.jriver.zone("Speakers").playlist) > 7
+    assert len(app.jriver.zone("Speakers").playlist) > 7, r.text()
+
+
+def test_a_drift_round_reads_past_the_artists_already_used(app, monkeypatch):
+    """
+    Guard (2 Dec 2026): a Drift round asked each seed for SIMILAR_ARTIST_LIMIT artists and dropped the ones already
+    in the playlist after, so a seed whose closest artists were all used added nothing (this test's neighbour above
+    failed about one run in twelve on it). It reads deeper by the artists used, then takes that many fresh ones.
+    """
+    e = app.engine
+    order = ["The Beatles", "The Kinks", "The Hollies", "Queen", "The Byrds"]
+    def similar(seed, limit=20, **_):
+        seeds = {s.lower() for s in (seed if isinstance(seed, list) else [seed])}
+        return [(a, ["Last.fm"]) for a in order if a.lower() not in seeds][:limit], "Last.fm"
+    monkeypatch.setattr(e, "blended_similar_artists", similar)
+    app.set_env(DRIFT_ARTISTS="1", SIMILAR_ARTIST_LIMIT="2", SIMILAR_ARTIST_TRACK_COUNT="30", ADAPTIVE_ARTISTS="0")
+    r = app.Lines()
+    e.create_similar_playlist(report=r, seed_info=seed(app, "The Beatles", "Here Comes The Sun"))
+    assert r.has("Queen (Last.fm)...") or r.has("The Byrds (Last.fm)..."), r.text()
+    assert not r.has("Drift round 1: 0 added."), r.text()
 
 
 def test_run_after_building(app, tmp_path, monkeypatch):

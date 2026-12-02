@@ -389,6 +389,7 @@ PROFILE_KEYS = {
                  "RUN_AFTER_TOP", "RUN_AFTER_TOP_PATH", "RUN_AFTER_VIBE", "RUN_AFTER_VIBE_PATH"],
 }
 BPM_CEILING = 400    # a BPM tag above this is a mistake (Ben's library has about forty), so it counts as untagged
+DRIFT_ARTISTS_DEEPEST = 60   # how far down a seed's similar artists a Drift round reads, past the ones already used
 TEMPO_BAND = 0.10    # Match Tempo's Strict: within ten per cent of the seed's BPM, as If All Else Fails uses
 TEMPO_GROUPS = ("artists", "tracks")
 MATCH_TEMPO = {g: "off" for g in TEMPO_GROUPS}
@@ -7211,8 +7212,11 @@ class Drift:
         for seed, seed_title, seed_key in seeds:
             if len(keys) >= self.target:
                 return
-            similar, _ = blended_similar_artists(seed, limit=SIMILAR_ARTIST_LIMIT, seed_track=seed_title)
-            fresh = [(a, s) for a, s in similar if artist_key(a) not in self.seen_artists]
+            # deeper by the artists already used, so a seed whose closest are all in the playlist still gives some
+            # (2 Dec 2026: a round asked for SIMILAR_ARTIST_LIMIT and dropped the seen ones after, often adding none)
+            similar, _ = blended_similar_artists(seed, limit=min(SIMILAR_ARTIST_LIMIT + len(self.seen_artists),
+                                                                 DRIFT_ARTISTS_DEEPEST), seed_track=seed_title)
+            fresh = [(a, s) for a, s in similar if artist_key(a) not in self.seen_artists][:SIMILAR_ARTIST_LIMIT]
             prefetch_top_tracks([a for a, _ in fresh], TRACKS_PER_ARTIST_POOL, report=self.report)
             for artist, suggested_by in fresh:
                 if len(keys) >= self.target:

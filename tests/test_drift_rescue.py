@@ -97,8 +97,12 @@ def test_settings_note_follows_the_sources_choice(app, ui):
     from tkinter import ttk
     import settings_gui
     from test_settings_seed_columns import option_page, walk
-    for option in ("Similar Artists", "Similar Tracks"):
+    for option, group in (("Similar Artists", "artists"), ("Similar Tracks", "tracks")):
         page = option_page(ui, option)
+        p = ui.settings._button_page   # Drift's rows show only while it drifts (If It Comes Up Short, 2 Dec 2026)
+        p.drift[group][0].set(True)
+        settings_gui.sync_drift(p)
+        ui.pump(0.2)
         warn = next(w for w in walk(page) if w.winfo_class() == "Label"
                     and str(w.cget("text")) == settings_gui.DRIFT_SAME_WARNING)
         box = next(w for w in walk(page) if isinstance(w, ttk.Combobox)
