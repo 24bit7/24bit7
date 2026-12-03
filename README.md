@@ -312,6 +312,7 @@ All settings live in a `.env` file next to the app. The Settings tab is the inte
 ## What's new in 1.46.2
 
 - **Only the filters that do something.** A filter none of a playlist's sources can use no longer shows: Adaptive Selections is gone from a playlist that asks Deezer Radio alone, and from + Add Filter there. Its setting is kept for a source that can use it.
+- **Reset to Factory Settings**, under Settings > Other: back to a fresh download, keeping what you tick (keys, devices, zones and start-up, shortcuts, language and theme, the cache with Radio's genres). Your settings are saved as a dated profile first, and **Restore From a Reset** brings any part back.
 - **Test My Sources is gone.** Its score measured how many of a source's suggestions you own, which rewards the loosest source rather than the best playlist. Source Info on a playlist's page says what each source is good at.
 
 ## What's new in 1.46.1
