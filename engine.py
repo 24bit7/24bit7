@@ -5460,7 +5460,8 @@ def pick_top_tracks_for_artist(artist, session_id, suggested_by, report=print,
         if key and skip_keys and str(key) in skip_keys:
             report("    " + t("Already in Playing Now: {track_name}", track_name=track_name))
         elif key:
-            report("    " + t("{found_label}: {track_name}", found_label=found_label(True), track_name=track_name))
+            report("    " + t("{found_label}: {track_name}", found_label=found_label(True),
+                              track_name=owned_name(track_name, key)))
             keys.append(key)
             if found is not None:
                 found.append((artist, track_name, key))
@@ -5506,6 +5507,26 @@ def output_is_youtube():
 def output_is_tidal():
     return output_streaming() == "Tidal"
 
+
+
+def owned_name(title, key):
+    """
+    A found track as the console names it (Ben, 3 Dec 2026): the title of your copy, not the source's. Where the
+    source named another version ("Cooler Heads (Daedelus Remix)" for your album copy), the album too, so the line
+    says what will play. As given when nothing was found, or when the playlist goes to YouTube or Tidal.
+    """
+    if not key or output_streaming():
+        return title
+    try:
+        import library   # here rather than at the top: library imports engine
+        row = library.track_row(key) or {}
+    except Exception:
+        return title
+    mine = (row.get("Name") or "").strip()
+    if not mine or " ".join(mine.split()).casefold() == " ".join(str(title or "").split()).casefold():
+        return title
+    album = (row.get("Album") or "").strip()
+    return t("{title}, from {album}", title=mine, album=album) if album else mine
 
 
 def found_label(found):
@@ -6438,7 +6459,8 @@ def create_youtube_queue_playlist(seed_info, seeds, report=print):
             keys.append(key)
             if any(_youtube_same_artist(raw_artist, s) for s in seeds):
                 seed_artist_keys.append(key)
-        report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(bool(key)), artist=artist, title=title))
+        report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(bool(key)), artist=artist,
+                          title=owned_name(title, key)))
         session_log(session_id, artist, title, ["YouTube"], found=bool(key))
 
     keys, dropped = cap_seed_artist(keys, seed_artist_keys, first_key)
@@ -8367,7 +8389,7 @@ def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, see
             pool_per[owner] = pool_per.get(owner, 0) + 1
             fast.play(use)
             report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(True), artist=artist,
-                              title=title))
+                              title=owned_name(title, use)))
     if tempo.mode == "prefer":   # the tempos closest to the seed's first
         pool = tempo.order(pool, lambda item: item[2])
     if wanted:
@@ -9076,7 +9098,7 @@ def _similar_tracks_from_playing_now(report, seed_info, rows, figs):
                     pool_keys.add(str(use))
                     pool_per[owner] = pool_per.get(owner, 0) + 1
                     fast.play(use)
-                    report("    " + t("{found_label}: {c_artist} - {c_title}  ({items})", found_label=found_label(True), c_artist=c_artist, c_title=c_title, items=', '.join(sources)))
+                    report("    " + t("{found_label}: {c_artist} - {c_title}  ({items})", found_label=found_label(True), c_artist=c_artist, c_title=owned_name(c_title, use), items=', '.join(sources)))
                 elif not key:
                     report("    " + t("{found_label}: {c_artist} - {c_title}", found_label=found_label(False), c_artist=c_artist, c_title=c_title))
             if len(pool) >= owed or need <= 1:
@@ -9233,7 +9255,7 @@ def create_similar_tracks_playlist(report=print, seed_info=None, playing_now=Fal
                 pool_keys.add(str(use))
                 pool_per[owner] = pool_per.get(owner, 0) + 1
                 fast.play(use)
-                report("    " + t("{found_label}: {artist} - {title}  ({items})", found_label=found_label(True), artist=artist, title=title, items=', '.join(sources)))
+                report("    " + t("{found_label}: {artist} - {title}  ({items})", found_label=found_label(True), artist=artist, title=owned_name(title, use), items=', '.join(sources)))
             elif not key:
                 report("    " + t("{found_label}: {artist} - {title}", found_label=found_label(False), artist=artist, title=title))
         if len(keys) + len(pool) >= wanted or need <= 1:
@@ -9743,7 +9765,8 @@ def create_vibe_playlist(vibe, report=print, count=None, prompt=None, if_short=N
             session_log(session_id, artist, track, "AI", found=True)
             continue
         if key:
-            report("    " + t("{found_label}: {artist} - {track}", found_label=found_label(True), artist=artist, track=track))
+            report("    " + t("{found_label}: {artist} - {track}", found_label=found_label(True), artist=artist,
+                              track=owned_name(track, key)))
             use = None if key in keys else played.pick(key)   # may be another copy you own of the same song
             if key in keys or use in keys:
                 pass
@@ -9935,7 +9958,7 @@ def play_top_n(report=print, seed_info=None):
         for track_name, suggested_by in top_tracks[:take]:
             key = find_jriver_key_by_track(artist, track_name)
             is_playing = bool(key) and str(key) == playing_key
-            report(f"    {'Playing now' if is_playing else found_label(bool(key))}: {artist} - {track_name}  "
+            report(f"    {'Playing now' if is_playing else found_label(bool(key))}: {artist} - {owned_name(track_name, key)}  "
                    f"({', '.join(suggested_by)})")
             use = played.pick(key) if key and not is_playing and key not in ordered_keys else None
             if use and use not in ordered_keys and str(use) != playing_key:   # may be another copy you own

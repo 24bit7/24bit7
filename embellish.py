@@ -499,7 +499,7 @@ def find(keys, name, amount, report, spare=0, session_id=None):
                 owned = []
                 for title, sources in top:
                     key = library.find_track_key(artist, title)
-                    report("    " + t("{found_label}: {track_name}", track_name=title,
+                    report("    " + t("{found_label}: {track_name}", track_name=engine.owned_name(title, key),
                                       found_label=t("In library") if key else t("Not in library")))
                     if session_id is not None:   # the sources that named it, not "Embellish" (Ben, 23 Nov 2026)
                         engine.session_log(session_id, artist, title, list(sources) or ["Embellish"], found=bool(key))
@@ -796,7 +796,7 @@ def their_hits(artist, keys, report, session_id=None):
             on += 1
             continue
         key = library.find_track_key(artist, title)
-        report("    " + t("{found_label}: {track_name}", track_name=title,
+        report("    " + t("{found_label}: {track_name}", track_name=engine.owned_name(title, key),
                           found_label=t("In library") if key else t("Not in library")))
         if session_id is not None:
             engine.session_log(session_id, artist, title, ["ListenBrainz"], found=bool(key))   # hit_titles' counts
