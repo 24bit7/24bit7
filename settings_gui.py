@@ -26,6 +26,7 @@ import voice
 import hotkeys
 import saved_playlists
 import filters
+import genres
 import buttons
 import devices
 import ai_usage
@@ -123,19 +124,21 @@ MORE_SECTIONS = ("Shortcut", "Hidden Tracks", "If All Else Fails", "Run After Bu
 ENDS_OPTIONS = [("off", N_("Stop")), ("tight", N_("Non-stop: Keep It Tight")), ("journey", N_("Non-stop: Wander"))]
 COUNT_KEYS = {"artists": ("SIMILAR_ARTIST_TRACK_COUNT", "30"), "tracks": ("SIMILAR_TRACK_COUNT", "30"),
               "top": ("TOP_TRACKS_COUNT", "10"), "vibe": ("VIBE_TRACK_COUNT", "20")}   # each kind's number of tracks
-FILTER_ORDER = ["hits", "tempo", "deep", "variety", "skip", "consensus", "moderator"]
-FILTER_NAMES = {"hits": N_("Adaptive Selections"), "tempo": N_("Match Tempo"), "deep": N_("Deep Cuts"),
+FILTER_ORDER = ["hits", "tempo", "genre", "deep", "variety", "skip", "consensus", "moderator"]
+FILTER_NAMES = {"hits": N_("Adaptive Selections"), "tempo": N_("Match Tempo"), "genre": N_("Same Genre"),
+                "deep": N_("Deep Cuts"),
                 "variety": N_("Variety"), "skip": N_("Skip Tracks Played"), "consensus": N_("Consensus"),
                 "moderator": N_("Moderator")}
 FILTER_LINES = {"hits": N_("Select From Hits: fewer songs from an artist with few hits, more from one with many."),
                 "tempo": N_("Keep near the tempo of the seed."),
+                "genre": N_("Keep to the seed's genre, or its Genre Families."),
                 "deep": N_("Mix in songs from beyond the hits."),
                 "variety": N_("A different pick each build: chosen at random from twice as many matches."),
                 "skip": N_("Leave out what you've played lately."),
                 "consensus": N_("Only what a circle of the seed's closest agrees on."),
                 "moderator": N_("The AI checks the playlist and takes out what clashes. Uses AI credits.")}
 HITS_CHOICES = {"down": N_("↓ Fewer if they have fewer"), "both": N_("↕ Fewer or more, up to half again")}   # Adaptive Selections
-FILTER_SWITCH = {"hits":"ADAPTIVE_{G}", "tempo": "MATCH_TEMPO_{G}", "deep": "DEEP_CUTS_{G}", "skip": "SKIP_PLAYED_{G}",
+FILTER_SWITCH = {"hits":"ADAPTIVE_{G}", "tempo": "MATCH_TEMPO_{G}", "genre": "SAME_GENRE_{G}", "deep": "DEEP_CUTS_{G}", "skip": "SKIP_PLAYED_{G}",
                  "variety": "SIMILAR_TRACK_VARIETY",
                  "consensus": "INNER_CIRCLE_{G}", "moderator": "AI_MODERATOR_{G}"}
 # A source picked on its own that a filter has nothing to work on: Deezer Radio and YouTube's queue give songs,
@@ -802,6 +805,9 @@ class ProfilePage:
         for group in engine.TEMPO_GROUPS:   # Match Tempo: off, prefer or strict
             if f"MATCH_TEMPO_{group.upper()}" in v:
                 out[f"MATCH_TEMPO_{group.upper()}"] = v[f"MATCH_TEMPO_{group.upper()}"].get()
+        for group in engine.GENRE_GROUPS:   # Same Genre: off, genre or family
+            if f"SAME_GENRE_{group.upper()}" in v:
+                out[f"SAME_GENRE_{group.upper()}"] = v[f"SAME_GENRE_{group.upper()}"].get()
         for group in engine.PLAYED_GROUPS:
             g = group.upper()
             if f"SKIP_PLAYED_{g}" not in v:   # another kind's section: not on this page
@@ -1003,6 +1009,14 @@ def table_colours():
 # The ? beside each Number of tracks
 LIMIT_HELP = N_("Ticked, the playlist stops at this many tracks, picked at random from everything found. Unticked, every track found goes in: Number of artists times Tracks per artist selection, plus the seed artist's, so the playlist can run long, and Drift doesn't run as there's no target to fall short of. When Non-stop adds more, it keeps to this number.\nTo switch the random pick off altogether, set Tracks per artist selection to the same as Number of artist's top tracks (say 5 of 5) and untick this.")
 TEMPO_CHOICES = [("off", N_("Off")), ("prefer", N_("Prefer")), ("strict", N_("Strict"))]   # Match Tempo (5 Nov 2026)
+# Same Genre (Ben, 3 Dec 2026): a filter you add, so its row has no Off; Radio's page doesn't offer it
+GENRE_CHOICES = [("off", N_("Off")), ("genre", N_("Only the Seed's Genre")), ("family", N_("The Seed's Genre or Family"))]
+GENRE_HELP = N_("Keeps the playlist to the seed track's genre, read from your own Genre tags: each song's own tag, "
+                "not its artist's, so a trip-hop band's dance remix is left out. The Seed's Genre or Family also "
+                "keeps the genres in the seed's Genre Families, which you make under Settings > Global Filters > "
+                "Genre Families. A song with no Genre tag is left out too, and the console says how many went. "
+                "With Seed on Playing Now, every genre in Playing Now counts. A seed with no Genre tag: not in "
+                "effect, and the console says so.")
 TEMPO_HELP = N_("Uses your files' BPM tags to keep the playlist near the seed track's tempo. Half and double time "
                 "count as a match.\nPrefer: where there's a choice, such as which of an artist's top tracks to "
                 "pick, the closest tempos go first. Nothing is left out.\nStrict: only tracks within ten per cent "
@@ -3667,8 +3681,16 @@ class SettingsTab(tk.Frame):
         """
         outer = tk.Frame(nb)
         nb.add(outer, text=t("Global Filters"))   # Filters until 2 Dec 2026 (Ben: "to make it clearer")
-        self._filters_outer, self._filter_win = outer, None
-        outer.bind("<Map>", lambda e: self._filters_shown() if e.widget is outer else None)
+        # Two tabs of its own (Ben, 3 Dec 2026): Filters, and Genre Families for the Same Genre filter
+        inner = TabbedPane(outer, font=("Segoe UI", 10, "bold"), pad=(14, 5))
+        inner.pack(fill="both", expand=True, pady=(6, 0))
+        page, fams = tk.Frame(inner), tk.Frame(inner)
+        inner.add(page, text=t("Filters"))
+        inner.add(fams, text=t("Genre Families"))
+        self._filters_outer, self._filters_page, self._families_page = outer, page, fams
+        self._filters_inner, self._filter_win, self._families_win = inner, None, None
+        page.bind("<Map>", lambda e: self._filters_shown() if e.widget is page else None)
+        fams.bind("<Map>", lambda e: self._families_shown() if e.widget is fams else None)
 
     def _filters_shown(self):
         """The tab came into view: built the first time; after that, the list as it's kept now."""
@@ -3679,7 +3701,7 @@ class SettingsTab(tk.Frame):
                 self._filter_i = 0 if self._filters else None
             self._filter_refresh()
             return tab
-        tab = self._filter_win = self._scroll_page(self._filters_outer, fill_outer=False)   # dialogs and timers hang off it
+        tab = self._filter_win = self._scroll_page(self._filters_page, fill_outer=False)   # dialogs and timers hang off it
         self._filters = filters.load()
         self._filter_i = 0 if self._filters else None
         left = tk.Frame(tab)
@@ -3711,7 +3733,158 @@ class SettingsTab(tk.Frame):
     def _open_filters(self):
         """Edit Filters... on a playlist's page: Settings > Filters comes to the front. Returns the tab's page."""
         self._pane.select(self._filters_outer)
+        self._filters_inner.select(self._filters_page)
         return self._filters_shown()
+
+    # --- Genre Families (Ben, 3 Dec 2026) ----------------------------------------------------------------------
+
+    def _open_families(self):
+        """Genre Families on a Same Genre row: Settings > Global Filters > Genre Families comes to the front."""
+        self._pane.select(self._filters_outer)
+        self._filters_inner.select(self._families_page)
+        return self._families_shown()
+
+    def _families_shown(self):
+        """The tab came into view: built the first time, then drawn as the families and the library are now."""
+        if self._families_win is None or not self._families_win.winfo_exists():
+            self._families_win = self._scroll_page(self._families_page, fill_outer=False)
+            self._families_win.grid_columnconfigure(0, weight=1)
+            self._genre_ticks = {}
+        self._families_draw()
+        return self._families_win
+
+    def _families_draw(self):
+        win = self._families_win
+        for child in win.winfo_children():
+            child.destroy()
+        items = genres.load()
+        box = section(win, t("Genre Families"),
+                      t("A family is genres that play nicely together, such as Trip-Hop, Downtempo and Lounge. A "
+                        "playlist with the Same Genre filter set to The Seed's Genre or Family keeps to the seed's "
+                        "genre and the genres in its families. A genre can be in several families; a family "
+                        "doesn't bring in the families of the genres in it."), row=0)
+        box.grid_columnconfigure(0, weight=1)
+        if not items:
+            tk.Label(box, text=t("No families yet. Make one, then add genres to it from Your Genres below."),
+                     fg=PALETTE["help_fg"], font=HELP_FONT, anchor="w").grid(row=0, column=0, sticky="w")
+        for n, fam in enumerate(items):
+            self._family_card(box, n, fam)
+        new = ttk.Button(box, text=t("+ New Family..."), command=self._family_new)
+        new.grid(row=len(items) + 1, column=0, sticky="w", pady=(10, 0))
+        self._families_genres(win, items)
+
+    def _family_card(self, box, n, fam):
+        edge = PALETTE["section_edge"]
+        card = tk.Frame(box, highlightthickness=1, highlightbackground=edge, highlightcolor=edge, padx=10, pady=6)
+        card.grid(row=n, column=0, sticky="ew", pady=(0, 8))
+        card.grid_columnconfigure(0, weight=1)
+        head = tk.Frame(card)
+        head.grid(row=0, column=0, sticky="ew")
+        tk.Label(head, text=fam["name"], font=LABEL_FONT).pack(side="left")
+        for text, act in ((t("Delete"), self._family_delete), (t("Rename"), self._family_rename)):
+            link = tk.Label(head, text=text, fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
+            link.pack(side="right", padx=(10, 0))
+            link.bind("<Button-1>", lambda e, a=act, i=fam["id"]: a(i))
+        chips = tk.Frame(card)
+        chips.grid(row=1, column=0, sticky="ew", pady=(4, 0))
+        if not fam["genres"]:
+            tk.Label(chips, text=t("No genres yet: tick them under Your Genres and add them here."),
+                     fg=PALETTE["help_fg"], font=HELP_FONT).pack(side="left")
+            return
+        for g in fam["genres"]:
+            chip = tk.Frame(chips, highlightthickness=1, highlightbackground=edge, padx=6)
+            tk.Label(chip, text=g).pack(side="left")
+            x = tk.Label(chip, text="\u2715", fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
+            x.pack(side="left", padx=(6, 0))
+            x.bind("<Button-1>", lambda e, i=fam["id"], g=g: self._family_take(i, g))
+            Tooltip(x, t("Take {genre} out of {family}", genre=g, family=fam["name"]))
+        tabs.flow(chips, gap=6, within=card)
+
+    def _families_genres(self, win, items):
+        """Your Genres: every genre in the library with its count and its families, ticks, and Add Ticked To."""
+        box = section(win, t("Your Genres"), t("Every genre in your library's Genre tags, with how many tracks "
+                                               "have it. Tick some, choose a family and click Add."), row=1)
+        box.grid_columnconfigure(3, weight=1)
+        found = genres.library_genres()
+        if not found:
+            tk.Label(box, text=t("No Genre tags found yet. 24bit7 reads your library in the background; "
+                                 "come back to this tab in a minute."),
+                     fg=PALETTE["help_fg"], font=HELP_FONT).grid(row=0, column=0, columnspan=4, sticky="w")
+            return
+        bar = tk.Frame(box)
+        bar.grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
+        tk.Label(bar, text=t("Add ticked to")).pack(side="left")
+        names = [f["name"] for f in items]
+        self._genre_target = tk.StringVar(value=names[0] if names else "")
+        pick = TCombobox(bar, textvariable=self._genre_target, values=names, state="readonly" if names else "disabled",
+                         width=max([12] + [len(x) for x in names]) + 1)
+        pick.pack(side="left", padx=(8, 8))
+        add = ttk.Button(bar, text=t("Add"), command=self._family_add_ticked, state="normal" if names else "disabled")
+        add.pack(side="left")
+        if not names:
+            tk.Label(bar, text=t("Make a family first."), fg=PALETTE["help_fg"], font=HELP_FONT).pack(side="left",
+                                                                                                    padx=(10, 0))
+        ticks = self._genre_ticks
+        for n, (g, count) in enumerate(found, start=1):
+            var = ticks.setdefault(genres.fold(g), tk.BooleanVar(value=False))
+            ttk.Checkbutton(box, text=g, variable=var).grid(row=n, column=0, sticky="w")
+            tk.Label(box, text=str(count), fg=PALETTE["help_fg"], font=HELP_FONT).grid(row=n, column=1, sticky="e",
+                                                                                    padx=(10, 14))
+            fams = [f["name"] for f in genres.families_of(g, items)]
+            tk.Label(box, text=", ".join(fams), fg=PALETTE["button_fg"], font=HELP_FONT, anchor="w").grid(
+                row=n, column=2, columnspan=2, sticky="w")
+        self._genre_found = found
+
+    def _family_new(self):
+        name = tabs.ask_name(self._families_win, t("New Family"), t("Name for the new family:"))
+        if name and name.strip():
+            items = genres.load()
+            items.append(genres.new(name.strip()))
+            genres.save(items)
+            self._families_draw()
+
+    def _family_rename(self, fid):
+        items = genres.load()
+        fam = next((f for f in items if f["id"] == fid), None)
+        if fam is None:
+            return
+        name = tabs.ask_name(self._families_win, t("Rename Family"), t("New name for the family:"), fam["name"])
+        if name and name.strip():
+            fam["name"] = name.strip()
+            genres.save(items)
+            self._families_draw()
+
+    def _family_delete(self, fid):
+        items = genres.load()
+        fam = next((f for f in items if f["id"] == fid), None)
+        if fam is None or not messagebox.askyesno(
+                t("Delete Family"), t("Delete the {name} family? Its genres stay in your library and in any other "
+                                      "family.", name=fam["name"]), parent=self._families_win):
+            return
+        genres.save([f for f in items if f["id"] != fid])
+        self._families_draw()
+
+    def _family_take(self, fid, genre):
+        items = genres.load()
+        for f in items:
+            if f["id"] == fid:
+                f["genres"] = [g for g in f["genres"] if genres.fold(g) != genres.fold(genre)]
+        genres.save(items)
+        self._families_draw()
+
+    def _family_add_ticked(self):
+        """Add: the ticked genres join the chosen family (and stay in any other), and the ticks clear."""
+        items = genres.load()
+        fam = next((f for f in items if f["name"] == self._genre_target.get()), None)
+        picked = [g for g, _ in getattr(self, "_genre_found", []) if self._genre_ticks.get(genres.fold(g)) and
+                  self._genre_ticks[genres.fold(g)].get()]
+        if fam is None or not picked:
+            return
+        fam["genres"] = fam["genres"] + picked
+        genres.save(items)
+        for var in self._genre_ticks.values():
+            var.set(False)
+        self._families_draw()
 
     def _filter_playlists(self):
         """[(id, label)] for Only pick from, from the JRiver Playlists table (read from JRiver if it's empty)."""
@@ -5528,6 +5701,40 @@ class SettingsTab(tk.Frame):
                         p.save()
                     self._filter_register("tempo", lambda: p.vars[key].get() != "off", turn)
 
+        def same_genre(group):
+            """Same Genre (Ben, 3 Dec 2026): a filter row, Only the Seed's Genre or The Seed's Genre or Family."""
+            if fhost is None:
+                return   # Radio's page: its stations are genres already
+            key = f"SAME_GENRE_{group.upper()}"
+            value = (p.env.get(key) or "off").strip().lower()
+            value = value if value in dict(GENRE_CHOICES) else "off"
+            p.vars[key] = tk.StringVar(value=value)
+            mine = filter_parent("genre")
+            row = tk.Frame(mine)
+            labels = {code: t(label) for code, label in GENRE_CHOICES if code != "off"}
+            shown = tk.StringVar(value=labels[value if value != "off" else "family"])
+            cb = TCombobox(row, textvariable=shown, state="readonly", values=list(labels.values()),
+                           width=max(len(x) for x in labels.values()) + 1)
+            cb.pack(side="left")
+
+            def chosen(_e=None):
+                p.vars[key].set(next(c for c, label in labels.items() if label == shown.get()))
+                cb.selection_clear()
+                p.save()
+            cb.bind("<<ComboboxSelected>>", chosen)
+            help_mark(row, t(GENRE_HELP)).pack(side="left", padx=(8, 0))
+            link = tk.Label(row, text=t("Genre Families"), fg=PALETTE["button_fg"], font=HELP_FONT, cursor="hand2")
+            link.pack(side="left", padx=(12, 0))
+            link.bind("<Button-1>", lambda e: self._open_families())
+            p.genre_choice = cb
+            row.pack(anchor="w")
+            if getattr(mine, "filter_code", None):
+                def turn(on):   # added as The Seed's Genre or Family: with no families yet, that's the seed's genre
+                    p.vars[key].set("family" if on else "off")
+                    shown.set(labels["family"])
+                    p.save()
+                self._filter_register("genre", lambda: p.vars[key].get() != "off", turn)
+
         def drift(group):
             """The Drift section: its tick box, then Drift using and Rounds."""
             note = tour.note_for("Drift")
@@ -6027,6 +6234,7 @@ class SettingsTab(tk.Frame):
             adaptive()
             recent("artists")
             tempo("artists")
+            same_genre("artists")
             review_block("artists", [("review_current", t("When Seed is Current Track"), current),
                                   ("review_pn", t("When Seed is Playing Now"), pn)])
             drift("artists")
@@ -6083,6 +6291,7 @@ class SettingsTab(tk.Frame):
                     "Shuffled mixes them up."))
             recent("tracks")
             tempo("tracks")
+            same_genre("tracks")
             review_block("tracks", [("review_current", t("When Seed is Current Track"), current),
                                   ("review_pn", t("When Seed is Playing Now"), pn)])
             drift("tracks")

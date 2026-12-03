@@ -52,7 +52,7 @@ EXTRA_ENV_KEYS = ["PLAY_BEHAVIOUR", "OUTPUT_TARGET", "YOUTUBE_PLAYLIST_LENGTH", 
                   "REVIEW_SAME_ARTISTS_PN", "REVIEW_SAME_TRACKS_PN", "REVIEW_PN_SIMILAR_ARTIST_TRACK_LIMIT",
                   *[f"REVIEW_{k}" for k in (*engine.PLAYING_NOW_ARTIST_FIGURES, *engine.PLAYING_NOW_TRACK_FIGURES)]]
 # kept in the database's meta table: Filters, JRiver Playlists, Add Playlist rows, the playlists and the devices
-META_KEYS = ["filters", "saved_playlists", "play_mix", "buttons", "devices"]
+META_KEYS = ["filters", "saved_playlists", "play_mix", "buttons", "devices", "genre_families"]
 KEEP_IF_MISSING = ("buttons", "devices")   # an older profile has no say over these: they're left as they are
 
 

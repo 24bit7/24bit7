@@ -31,14 +31,14 @@ def test_a_filter_is_a_row_while_it_is_on_and_add_filter_lists_the_rest(app, ui)
     b = buttons.add("Plain", "artists")
     buttons.set_settings(b["id"], dict(b["settings"], ADAPTIVE_ARTISTS="off", MATCH_TEMPO_ARTISTS="off", DEEP_CUTS_ARTISTS="off",
                                       SKIP_PLAYED_ARTISTS="0", INNER_CIRCLE_ARTISTS="0", AI_MODERATOR_ARTISTS="off",
-                                      SIMILAR_SOURCES="deezer"))
+                                      SAME_GENRE_ARTISTS="off", SIMILAR_SOURCES="deezer"))
     pick_button(ui, "Plain")
     s = ui.settings
     ui.pump(0.3)
     assert shown(s) == [], "nothing on: no rows, just the Use Global Filters line and + Add Filter"
     assert s._filter_host["add"].cget("text") == "+ Add Filter"
     items = offered(s)
-    assert list(items) == ["hits", "tempo", "deep", "skip", "consensus", "moderator"],         "Variety is Track Matching's: not offered at all where Artist Matching already varies (2 Dec 2026)"
+    assert list(items) == ["hits", "tempo", "genre", "deep", "skip", "consensus", "moderator"],         "Variety is Track Matching's: not offered at all where Artist Matching already varies (2 Dec 2026)"
     assert items["tempo"] == ("Match Tempo", "Keep near the tempo of the seed.", "")
     assert items["hits"][0] == "Adaptive Selections" and items["moderator"][2] == "ai"
     s._filter_add("tempo")
@@ -55,14 +55,15 @@ def test_a_filter_is_a_row_while_it_is_on_and_add_filter_lists_the_rest(app, ui)
     assert settings_of("Plain")[0]["MATCH_TEMPO_ARTISTS"] == "strict"
     for code, key, value in (("hits", "ADAPTIVE_ARTISTS", "down"), ("deep", "DEEP_CUTS_ARTISTS", "spaced"),
                              ("skip", "SKIP_PLAYED_ARTISTS", "1"), ("consensus", "INNER_CIRCLE_ARTISTS", "1"),
-                             ("moderator", "AI_MODERATOR_ARTISTS", "balanced")):
+                             ("moderator", "AI_MODERATOR_ARTISTS", "balanced"), ("genre", "SAME_GENRE_ARTISTS", "family")):
         s._filter_add(code)
         ui.pump(0.3)
         assert settings_of("Plain")[0][key] == value, code
-    assert shown(s) == ["hits", "tempo", "deep", "skip", "consensus", "moderator"], "in one fixed order"
+    assert shown(s) == ["hits", "tempo", "genre", "deep", "skip", "consensus", "moderator"], "in one fixed order"
     assert offered(s) == {} or not [c for c, (_n, _l, how) in offered(s).items() if how != "off"]
     s._filter_remove("tempo")
     s._filter_remove("consensus")
+    s._filter_remove("genre")
     ui.pump(0.3)
     assert shown(s) == ["hits", "deep", "skip", "moderator"]
     assert settings_of("Plain")[0]["MATCH_TEMPO_ARTISTS"] == "off" and settings_of("Plain")[0]["INNER_CIRCLE_ARTISTS"] == "0"

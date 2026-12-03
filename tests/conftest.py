@@ -22,7 +22,7 @@ REPO = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import fakes  # noqa: E402
 
-APP_MODULES = ["i18n", "engine", "library", "deepcuts", "voice", "saved_playlists", "nonstop", "playmix", "overrides", "mode", "tour", "filters", "buttons", "devices", "buildlog", "blend", "embellish", "radio", "stack", "phone",
+APP_MODULES = ["i18n", "engine", "library", "deepcuts", "voice", "saved_playlists", "nonstop", "playmix", "overrides", "mode", "tour", "filters", "genres", "buttons", "devices", "buildlog", "blend", "embellish", "radio", "stack", "phone",
                "hidden", "console_query", "ai_usage", "support_gui", "window_chrome", "hotkeys", "tray", "tabs", "mix_gui", "review_gui", "profiles", "ai_dialog", "discover_stats", "artists_gui", "discover_gui", "devices_gui", "settings_gui", "gui", "source_info", "reset"]
 
 BASE_ENV = {

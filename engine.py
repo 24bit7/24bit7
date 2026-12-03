@@ -376,6 +376,7 @@ PROFILE_KEYS = {
                  "SKIP_LONG_CLOSERS", "LONG_CLOSER_MINUTES",
                  "SKIP_PLAYED_ARTISTS", "SKIP_PLAYED_ARTISTS_DAYS", "SKIP_PLAYED_TRACKS", "SKIP_PLAYED_TRACKS_DAYS",
                  "MATCH_TEMPO_ARTISTS", "MATCH_TEMPO_TRACKS", "ADAPTIVE_ARTISTS", "ADAPTIVE_TOP",
+                 "SAME_GENRE_ARTISTS", "SAME_GENRE_TRACKS",
                  "SKIP_PLAYED_TOP", "SKIP_PLAYED_TOP_DAYS", "SKIP_PLAYED_VIBE", "SKIP_PLAYED_VIBE_DAYS",
                  "NONSTOP", "NONSTOP_USING", "NONSTOP_RESEED", "NONSTOP_TOP_REST", "NONSTOP_TOP_REST_COUNT",
                  "NONSTOP_VIBE",
@@ -393,6 +394,8 @@ DRIFT_ARTISTS_DEEPEST = 60   # how far down a seed's similar artists a Drift rou
 TEMPO_BAND = 0.10    # Match Tempo's Strict: within ten per cent of the seed's BPM, as If All Else Fails uses
 TEMPO_GROUPS = ("artists", "tracks")
 MATCH_TEMPO = {g: "off" for g in TEMPO_GROUPS}
+GENRE_GROUPS = ("artists", "tracks")   # Same Genre (3 Dec 2026): the two matching kinds, which have a seed track
+SAME_GENRE = {g: "off" for g in GENRE_GROUPS}   # off, genre or family (genres.py)
 ADAPTIVE_PICK = "down"  # Select From Hits (Most Played until 25 Nov 2026): off, down or both; see select_from_hits
 ADAPTIVE_TOP = "off"    # Select From Hits on Artist's Top Tracks (23 Nov 2026): off by default, so Top 15 means fifteen
 HITS_MODES = ("off", "down", "both")
@@ -657,7 +660,7 @@ def load_settings():
     global SKIP_LONG_CLOSERS, LONG_CLOSER_MINUTES
     global SIMILAR_ARTIST_TRACK_COUNT, SIMILAR_ARTIST_TRACK_LIMIT, DRIFT, DEEP_CUTS
     global JRIVER_RESTORE, DEVICES_TAB
-    global AI_MODERATOR, MODERATOR_WARNED, SKIP_PLAYED, MATCH_TEMPO, ADAPTIVE_PICK, ADAPTIVE_TOP
+    global AI_MODERATOR, MODERATOR_WARNED, SKIP_PLAYED, MATCH_TEMPO, ADAPTIVE_PICK, ADAPTIVE_TOP, SAME_GENRE
     global NONSTOP, NONSTOP_USING, NONSTOP_RESEED, NONSTOP_TOP_REST, NONSTOP_TOP_REST_COUNT, NONSTOP_VIBE
     global NONSTOP_BY, LONG_CLOSERS, AI_MODERATOR_BY, RUN_AFTER, INNER_CIRCLE
     global CONSOLE_QUERY, USE_AI, CREDITS_SCOPE, CREDITS_FIRST
@@ -835,6 +838,11 @@ def load_settings():
     for group in TEMPO_GROUPS:
         value = os.getenv(f"MATCH_TEMPO_{group.upper()}", "off").strip().lower()
         MATCH_TEMPO[group] = value if value in ("prefer", "strict") else "off"
+    # Same Genre, per config of Artist Matching and Track Matching: off, genre or family (3 Dec 2026)
+    SAME_GENRE = {}
+    for group in GENRE_GROUPS:
+        value = os.getenv(f"SAME_GENRE_{group.upper()}", "off").strip().lower()
+        SAME_GENRE[group] = value if value in ("genre", "family") else "off"
     # Select From Hits (Most Played until 25 Nov 2026), per config: down unless a config says otherwise
     ADAPTIVE_PICK = hits_mode(os.getenv("ADAPTIVE_ARTISTS", "down"))
     ADAPTIVE_TOP = hits_mode(os.getenv("ADAPTIVE_TOP", "off"))
@@ -1066,6 +1074,8 @@ SKIP_PLAYED_VIBE_DAYS=1
 # Match Tempo for Similar Artists and Similar Tracks: off, prefer or strict
 MATCH_TEMPO_ARTISTS=off
 MATCH_TEMPO_TRACKS=off
+SAME_GENRE_ARTISTS=off
+SAME_GENRE_TRACKS=off
 # Select From Hits for Similar Artists and Radio: off, down (fewer for an artist
 # with fewer hits) or both (also up to half as many again for one with plenty)
 ADAPTIVE_ARTISTS=down
@@ -5416,6 +5426,13 @@ def pick_top_tracks_for_artist(artist, session_id, suggested_by, report=print,
     pick -= (STACK_PER or {}).get(artist_key(artist), 0)   # a stack: what the earlier sources gave them counts
     if not names or pick <= 0:
         return [], 0
+    genre = current_genre() if defer is None else None
+    if genre is not None:   # Same Genre: the pick is from the artist's songs in the seed's genres (3 Dec 2026)
+        import library   # here rather than at the top: library imports engine
+        owned = {n: library.find_track_key(artist, n) for n in names}
+        names = [n for n in names if owned[n] is None or genre.fits(owned[n])]   # not owned: a miss, as ever
+        if not names:
+            return [], 0
     tempo = current_tempo() if defer is None else None
     if tempo is not None:
         import library   # here rather than at the top: library imports engine
@@ -6727,6 +6744,9 @@ class PlayedFilter:
         tempo = current_tempo()
         if tempo is not None and not tempo.fits(key):
             return False
+        genre = current_genre()
+        if genre is not None and not genre.fits(key):
+            return False
         return not self._recent(key)
 
     def _recent(self, key):
@@ -6764,6 +6784,9 @@ class PlayedFilter:
         tempo = current_tempo()
         if tempo is not None:
             tempo.done()   # Match Tempo's own count, beside the other things left out
+        genre = current_genre()
+        if genre is not None:
+            genre.done()   # Same Genre's, likewise
         if self.filters is not None:
             self.filters.done()
         if self.skipped:
@@ -8202,6 +8225,7 @@ def create_deezer_radio_playlist(report, seed_info, seeds, sampled, pn_keys, see
     keep = [seed_info.get("FileKey"), first_key]
     played = PlayedFilter("artists", keep=keep, report=report, filters=True)
     tempo = TempoMatch("artists", keep, report)
+    GenreMatch("artists", [*keep, *pn_keys], report, playing_now=sampled)
     drift = Drift("artists", target, session_id, report, per_artist=per_artist, exclude_keys=[*keep, *pn_keys],
                   seed=label, played=played)
     for seed in seeds:
@@ -8455,6 +8479,7 @@ def create_similar_playlist(report=print, seed_info=None, topup=False, playing_n
     fast.play(first_key)
     played = PlayedFilter("artists", keep=[seed_info.get("FileKey"), first_key], report=report, filters=True)
     tempo = TempoMatch("artists", [seed_info.get("FileKey"), first_key], report)
+    GenreMatch("artists", [seed_info.get("FileKey"), first_key, *pn_keys], report, playing_now=sample is not None)
     drift = Drift("artists", target, session_id, report, per_artist=pick,
                   exclude_keys=[seed_info.get("FileKey"), first_key, *pn_keys], seed=label, played=played)
     for seed in seeds:
@@ -8938,6 +8963,7 @@ def _similar_tracks_from_playing_now(report, seed_info, rows, figs):
     fast = FastStart(seed_info, report)
     pn_keys = {str(r.get("Key")) for r in rows if r.get("Key")}
     played = PlayedFilter("tracks", keep=[seed_info.get("FileKey")], report=report, filters=True)
+    GenreMatch("tracks", [seed_info.get("FileKey"), *pn_keys], report, playing_now=True)
     drift = Drift("tracks", target, session_id, report, per_artist=per_artist,
                   exclude_keys=[seed_info.get("FileKey"), *pn_keys], seed=label, played=played)
     for artist, title in samples:
@@ -9104,6 +9130,7 @@ def create_similar_tracks_playlist(report=print, seed_info=None, playing_now=Fal
     fast.play(first_key)
     played = PlayedFilter("tracks", keep=[seed_info.get("FileKey"), first_key], report=report, filters=True)
     tempo = TempoMatch("tracks", [seed_info.get("FileKey"), first_key], report)
+    GenreMatch("tracks", [seed_info.get("FileKey"), first_key], report)
     drift = Drift("tracks", target, session_id, report, per_artist=per_artist,
                   exclude_keys=[seed_info.get("FileKey"), first_key], seed=f"{seed_info['Artist']} - {track}",
                   played=played)
@@ -9426,6 +9453,89 @@ class TempoMatch:
                                  off=tn("{count} track", "{count} tracks", len(self.off_tempo)),
                                  untagged=len(self.untagged)))
         _tempo_here.match = None
+
+_genre_here = _db_threading.local()   # the build running on this thread's Same Genre, if any
+
+
+def current_genre():
+    """The Same Genre of the build running on this thread, or None."""
+    return getattr(_genre_here, "match", None)
+
+
+class GenreMatch:
+    """
+    Same Genre (Ben, 3 Dec 2026), for one build of Artist Matching or Track Matching: only songs whose own Genre
+    tag is one of the seed's genres ("genre"), or of those and the genres in their Genre Families ("family"). A
+    song with no Genre tag is left out too, and counted apart. Off without a seed genre, after a line saying so;
+    a build that comes up short says how many it left out, and Drift fills under the same rule.
+    seed_keys: the seed track (and the first track played), or every track in Playing Now.
+    """
+
+    def __init__(self, group, seed_keys, report=print, playing_now=False):
+        import genres   # here rather than at the top: genres imports engine
+        self.mode, self.report = SAME_GENRE.get(group, "off"), report
+        self.other, self.untagged, self.keep = set(), set(), set()
+        _genre_here.match = None
+        if self.mode == "off" or output_streaming():
+            self.mode = "off"
+            return
+        seed, seen = [], set()
+        for k in seed_keys:
+            for g in genres.track_genres(k) if k else []:
+                if genres.fold(g) not in seen:
+                    seen.add(genres.fold(g))
+                    seed.append(g)
+        if not seed:
+            report("  " + (t("Note: Same Genre isn't in effect, as no track in Playing Now has a Genre tag.")
+                           if playing_now else t("Note: Same Genre isn't in effect, as the seed track has no Genre tag.")))
+            self.mode = "off"
+            return
+        self.keep, used = genres.allowed(seed, self.mode)
+        _genre_here.match = self
+        names = and_list(seed)
+        if self.mode == "family" and used:
+            others, shown = [], {genres.fold(g) for g in seed}
+            for f in used:
+                for g in f["genres"]:
+                    if genres.fold(g) not in shown:
+                        shown.add(genres.fold(g))
+                        others.append(g)
+            report("  " + tn("Same Genre: {genres}, and its family {families} ({others}).",
+                             "Same Genre: {genres}, and its families {families} ({others}).", len(used),
+                             genres=names, families=and_list([f["name"] for f in used]),
+                             others=", ".join(others) or t("nothing more")))
+        elif self.mode == "family":
+            report("  " + t("Same Genre: {genres} only, as it's in no Genre Family yet. Settings > Global Filters > "
+                            "Genre Families", genres=names))
+        else:
+            report("  " + t("Same Genre: {genres} only.", genres=names))
+
+    @property
+    def on(self):
+        return self.mode != "off"
+
+    def fits(self, key):
+        """True for a song in a kept genre; False, and counted, for one that isn't or has no Genre tag."""
+        if self.mode == "off" or not key:
+            return True
+        import genres   # here rather than at the top: genres imports engine
+        found = genres.track_genres(key)
+        if not found:
+            self.untagged.add(str(key))
+            return False
+        if any(genres.fold(g) in self.keep for g in found):
+            return True
+        self.other.add(str(key))
+        return False
+
+    def done(self):
+        if self.mode != "off" and (self.other or self.untagged):
+            tracks = tn("{count} track", "{count} tracks", len(self.other))
+            self.report("  " + (t("Same Genre left out {tracks} from other genres and {untagged} with no Genre tag.",
+                                  tracks=tracks, untagged=len(self.untagged)) if self.untagged else
+                                t("Same Genre left out {tracks} from other genres.", tracks=tracks)))
+        _genre_here.match = None
+
 
 class BpmCheck:
     """
