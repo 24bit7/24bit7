@@ -446,7 +446,7 @@ def find(keys, name, amount, report, spare=0, session_id=None):
     random.shuffle(order)   # a big playlist is sampled, ten artists a stage
     order += partners
     lists, circle, new = {}, [], []
-    agreed_all, already, tried = set(), set(), set()
+    agreed_all, already, tried, filtered = set(), set(), set(), []
     stage = 0
     try:
         while order and (want is None or len(new) < want):
@@ -479,6 +479,9 @@ def find(keys, name, amount, report, spare=0, session_id=None):
                     continue
                 tried.add(a)
                 engine.check_cancelled()
+                if engine.filtered_out(artist, played):   # the library first (3 Dec 2026)
+                    filtered.append(artist)
+                    continue
                 top, _label = engine.blended_top_tracks(artist, limit=engine.TRACKS_PER_ARTIST_POOL)
                 report("  " + t("{artist}...", artist=artist))
                 if not top:
@@ -526,6 +529,7 @@ def find(keys, name, amount, report, spare=0, session_id=None):
         report("  " + t("Stopped at stage {stage}: keeping the {tracks} found so far.", stage=stage,
                         tracks=tn("{count} track", "{count} tracks", len(new))))
     finally:
+        engine.say_filtered_out(filtered, report)
         played.done()
     return new, {"agreed": len(agreed_all), "already": len(already), "want": asked, "artists": len(on_list)}
 

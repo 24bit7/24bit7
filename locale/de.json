@@ -2362,5 +2362,6 @@
   "No families yet. Make one, then add genres to it from Your Genres below.": "Noch keine Familien. Lege eine an und füge ihr dann Genres aus Deine Genres unten hinzu.",
   "No genres yet: tick them under Your Genres and add them here.": "Noch keine Genres: hake sie unter Deine Genres an und füge sie hier hinzu.",
   "No Genre tags found yet. 24bit7 reads your library in the background; come back to this tab in a minute.": "Noch keine Genre-Tags gefunden. 24bit7 liest deine Bibliothek im Hintergrund; schau in einer Minute wieder auf diesen Tab.",
-  "Make a family first.": "Lege zuerst eine Familie an."
+  "Make a family first.": "Lege zuerst eine Familie an.",
+  "Left out before asking: {names}, as none of their songs you own get past this playlist's filters.": "Vor dem Fragen weggelassen: {names}, da keiner ihrer Titel, die du hast, durch die Filter dieser Playlist kommt."
 }

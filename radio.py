@@ -1072,7 +1072,7 @@ def find(lane_, report, minutes=TARGET_MINUTES, avoid=(), own=None, first=None, 
         return [], []
     have = {str(k) for k in avoid}
     played = engine.PlayedFilter("artists", report=report, filters=True)
-    circle, lists, picks, seen_artists, off = [], {}, [], set(), []
+    circle, lists, picks, seen_artists, off, filtered = [], {}, [], set(), [], []
     own = [] if own is None else own
     fits = fitter(lane_)
 
@@ -1125,12 +1125,16 @@ def find(lane_, report, minutes=TARGET_MINUTES, avoid=(), own=None, first=None, 
                 if not fits(artist):
                     off.append(artist)
                     continue
+                if engine.filtered_out(artist, played):   # the library first (3 Dec 2026)
+                    filtered.append(artist)
+                    continue
                 report("  " + t("{artist}...", artist=artist))
                 for key in _owned_top(artist, have, played, engine.TRACKS_PER_ARTIST_PICK,
                                       pool=max(engine.TRACKS_PER_ARTIST_POOL, engine.TRACKS_PER_ARTIST_PICK),
                                       seen=seen_for(artist, first_pillar(artist)), report=report):
                     have.add(key)
                     picks.append(key)
+        engine.say_filtered_out(filtered, report)
         if off:
             report("  " + tn("Left out {count} agreeing artist whose genres don't fit {station}: {names}.",
                              "Left out {count} agreeing artists whose genres don't fit {station}: {names}.", len(off),

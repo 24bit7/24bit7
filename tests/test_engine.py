@@ -209,7 +209,8 @@ def test_skip_recently_played(app):
     r = app.Lines()
     app.engine.create_similar_playlist(report=r, seed_info=seed(app, "The Beatles", "Here Comes The Sun"))
     assert not any(t.startswith("The Hollies") for t in j.titles("Speakers")), r.text()
-    assert r.has("played in the last 1 day")
+    # every Hollies song was played, so since 3 Dec 2026 they're left out before any source is asked about them
+    assert r.has("played in the last 1 day") or r.has("Left out before asking: The Hollies"), r.text()
 
 
 def test_drift_runs_when_short(app):

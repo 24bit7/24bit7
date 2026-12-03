@@ -6778,6 +6778,23 @@ class PlayedFilter:
                     return None if self._recent(k) else k
         return key if self.fresh(key) else None   # counted and reported as before when no copy passes
 
+    def could_take(self, key):
+        """Every check fresh() makes, without counting or reporting: whether a track you own could get in."""
+        if str(key) in self.keep:
+            return True
+        if not self._passes_quietly(key):
+            return False
+        tempo, genre = current_tempo(), current_genre()
+        if tempo is not None and not tempo.fits(key, count=False):
+            return False
+        if genre is not None and not genre.fits(key, count=False):
+            return False
+        if self.on:
+            when = self.library.last_played_any(key)
+            if when and when >= self.cutoff:
+                return False
+        return True
+
     def _passes_quietly(self, key):
         """The hidden-track check and the filters for one copy, without counting or reporting."""
         if self.closer_limit is not None and closer_out(key, self.closer_group)[1]:
@@ -7233,7 +7250,12 @@ class Drift:
             # (2 Dec 2026: a round asked for SIMILAR_ARTIST_LIMIT and dropped the seen ones after, often adding none)
             similar, _ = blended_similar_artists(seed, limit=min(SIMILAR_ARTIST_LIMIT + len(self.seen_artists),
                                                                  DRIFT_ARTISTS_DEEPEST), seed_track=seed_title)
-            fresh = [(a, s) for a, s in similar if artist_key(a) not in self.seen_artists][:SIMILAR_ARTIST_LIMIT]
+            fresh = [(a, s) for a, s in similar if artist_key(a) not in self.seen_artists]
+            left = [a for a, _ in fresh if filtered_out(a, self.played)]   # the library first (3 Dec 2026)
+            for a in left:
+                self.saw_artist(a)
+            fresh = [(a, s) for a, s in fresh if a not in left][:SIMILAR_ARTIST_LIMIT]
+            say_filtered_out(left, self.report)
             prefetch_top_tracks([a for a, _ in fresh], TRACKS_PER_ARTIST_POOL, report=self.report)
             for artist, suggested_by in fresh:
                 if len(keys) >= self.target:
@@ -8527,7 +8549,16 @@ def create_similar_playlist(report=print, seed_info=None, topup=False, playing_n
         Returns (artists that delivered, artists checked).
         """
         got = checked = 0
-        queue = [(a, s) for a, s in candidates if artist_key(a) not in used]
+        queue, left = [], []
+        for a, s in candidates:
+            if artist_key(a) in used:
+                continue
+            if deferred is None and filtered_out(a, played):
+                used.add(artist_key(a))
+                left.append(a)
+                continue
+            queue.append((a, s))
+        say_filtered_out(left, report)
         ceiling = want * DELIVER_DEPTH
         warm = 0   # how far down the queue top tracks have been fetched ahead
         for i, (artist, suggested_by) in enumerate(queue):
@@ -9401,6 +9432,32 @@ def tempo_gap(bpm, seed_bpm):
     return min(abs(b - seed_bpm) for b in (bpm, bpm * 2, bpm / 2)) / seed_bpm
 
 
+def filtered_out(artist, played):
+    """
+    The library first (Ben, 3 Dec 2026): True when you own songs by the artist and none of them gets past the
+    build's checks (Same Genre, Match Tempo's Strict, the filters, the hidden-track check, Skip Tracks Played),
+    so no source need be asked about them. A Massive Attack build with Same Genre on had asked Deezer, MusicBrainz
+    and ListenBrainz about 29 artists whose songs were all thrown out after, four minutes in all. An artist you own
+    nothing by is still asked about, as the misses are what Discover's Missing Artists learns from; so is every
+    artist when the playlist goes to YouTube or Tidal (nothing is checked against the library there).
+    """
+    if played is None or output_streaming():
+        return False
+    try:
+        import library   # here rather than at the top: library imports engine
+        keys = library.artist_track_keys(artist)
+    except Exception:
+        return False
+    return bool(keys) and not any(played.could_take(k) for k in keys)
+
+
+def say_filtered_out(names, report):
+    """One line for the artists left out before any source was asked."""
+    if names:
+        report("  " + t("Left out before asking: {names}, as none of their songs you own get past this playlist's "
+                        "filters.", names=and_list(names)))
+
+
 def current_tempo():
     """The Match Tempo of the build running on this thread, or None."""
     return getattr(_tempo_here, "match", None)
@@ -9440,16 +9497,18 @@ class TempoMatch:
         bpm = library_bpm(key) if key else None
         return None if bpm is None else tempo_gap(bpm, self.seed)
 
-    def fits(self, key):
+    def fits(self, key, count=True):
         """Strict: True only for a track within the band (counted when not). Prefer and Off: always True."""
         if self.mode != "strict" or not key:
             return True
         gap = self.gap(key)
         if gap is None:
-            self.untagged.add(str(key))
+            if count:
+                self.untagged.add(str(key))
             return False
         if gap > TEMPO_BAND:
-            self.off_tempo.add(str(key))
+            if count:
+                self.off_tempo.add(str(key))
             return False
         return True
 
@@ -9528,18 +9587,20 @@ class GenreMatch:
     def on(self):
         return self.mode != "off"
 
-    def fits(self, key):
+    def fits(self, key, count=True):
         """True for a song in a kept genre; False, and counted, for one that isn't or has no Genre tag."""
         if self.mode == "off" or not key:
             return True
         import genres   # here rather than at the top: genres imports engine
         found = genres.track_genres(key)
         if not found:
-            self.untagged.add(str(key))
+            if count:
+                self.untagged.add(str(key))
             return False
         if any(genres.fold(g) in self.keep for g in found):
             return True
-        self.other.add(str(key))
+        if count:
+            self.other.add(str(key))
         return False
 
     def done(self):

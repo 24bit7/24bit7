@@ -38,6 +38,8 @@ FIELDS = ("Key,Name,Artist,Album,Album Artist (auto),Disc #,Track #,Duration,BPM
           "24bit7 Voice Skips")
 
 _lock = threading.Lock()
+_load_lock = threading.RLock()   # one read of the library at a time: a build waits for the start-up read
+_credits = None          # (when the library was read, {norm credit: {keys}}, {word: {norm credits}}): artist_track_keys
 _fields_read = set()     # the Other field names (filters) the copy in memory holds
 
 
@@ -322,7 +324,12 @@ def _read_playlists():
 
 
 def load():
-    """Reads the whole library from JRiver. Returns a line for the log."""
+    """Reads the whole library from JRiver. Returns a line for the log. One read at a time (3 Dec 2026)."""
+    with _load_lock:
+        return _load()
+
+
+def _load():
     global _albums, _artists, _tracks, _songs, _song_titles, _playlists, _loaded_at, _closers
     global _played, _played_unread, _by_key, _copies
     engine.refresh_settings_if_changed()
@@ -423,9 +430,15 @@ def stop():
 
 
 def ensure_loaded():
-    """A command that arrives before the first read waits for it (about a second)."""
+    """
+    A command that arrives before the first read waits for it. A read already under way (24bit7's own at
+    start-up) is waited for rather than started again beside it (3 Dec 2026: a build just after start-up read
+    the whole library twice at once, eleven seconds each).
+    """
     if not _loaded_at:
-        load()
+        with _load_lock:
+            if not _loaded_at:
+                _load()
 
 
 def has_artist(name):
@@ -599,6 +612,56 @@ def find_items(typed, limit=6):
             seen.add((name.lower(), artist.lower()))
             songs.append((name, artist, key))
     out["tracks"] = songs[:limit]
+    return out
+
+
+def _credit_index():
+    """Every artist credit in the library, as the song matcher sees them, with their tracks: built once a read."""
+    global _credits
+    with _lock:
+        stamp, songs = _loaded_at, _songs
+    made = _credits
+    if made is not None and made[0] == stamp:
+        return made
+    by, words, normed = {}, {}, {}
+    for entries in songs.values():
+        for e in entries:
+            for part in (e[1] or "").split(";"):
+                if part not in normed:
+                    normed[part] = norm(part)
+                n = normed[part]
+                if n:
+                    by.setdefault(n, set()).add(str(e[2]))
+    for n in by:
+        for w in n.split():
+            words.setdefault(w, set()).add(n)
+    made = _credits = (stamp, by, words)
+    return made
+
+
+def artist_track_keys(artist):
+    """
+    Every track the song matcher could credit to a source's artist name: the name itself, and the credits
+    find_track_key would accept for it (a close spelling, the first-named act, a band built round the name),
+    compilations' 'Artist - Title' included. Empty when the library has nothing by them. For asking the library
+    first (Ben, 3 Dec 2026): an artist none of whose songs get past a playlist's filters isn't looked up anywhere.
+    """
+    ensure_loaded()
+    _stamp, by, words = _credit_index()
+    want = norm(artist)
+    if not want:
+        return set()
+    primary = engine.primary_artist(artist) or artist
+    near = set()
+    for w in set(want.split()) | set(norm(primary).split()):
+        near |= words.get(w, set())
+    hits = {n for n in near if n == want or score(artist, n) >= GOOD or score(primary, n) >= GOOD
+            or _band_holds(artist, n) or _band_holds(n, artist)}
+    if not hits:   # a close spelling with no word in common
+        hits = set(difflib.get_close_matches(want, list(by), n=5, cutoff=GOOD))
+    out = set()
+    for n in hits:
+        out |= by[n]
     return out
 
 
