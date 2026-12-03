@@ -388,7 +388,8 @@ def change(w, fake_host):
 def snapshot(ui):
     visit_every_page(ui, ui.settings_pane())
     return [(key, value_of(w)) for w, key in controls(ui.settings)
-            if w.winfo_exists() and label_near(w) not in ("Search", "Folder", "Show", "Music like", "Zone")]
+            if w.winfo_exists() and label_near(w) not in ("Search", "Folder", "Show", "Music like", "Zone")
+            and not getattr(w, "not_a_setting", False)]   # a pick, not a setting (Your Genres' ticks, 3 Dec 2026)
 
 
 def test_every_setting_survives_reopening(app, ui):
@@ -402,7 +403,7 @@ def test_every_setting_survives_reopening(app, ui):
     changed = []
     for w, key in controls(ui.settings):
         # view-only controls that aren't settings: list filters, Show for a key, the voice Test boxes
-        if not w.winfo_exists() or disabled(w) or label_near(w) in ("Search", "Folder", "Show", "Music like", "Zone"):
+        if not w.winfo_exists() or disabled(w) or label_near(w) in ("Search", "Folder", "Show", "Music like", "Zone")                 or getattr(w, "not_a_setting", False):
             continue
         if change(w, fake_host):
             changed.append(key)

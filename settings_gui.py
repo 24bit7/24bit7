@@ -3828,7 +3828,9 @@ class SettingsTab(tk.Frame):
         ticks = self._genre_ticks
         for n, (g, count) in enumerate(found, start=1):
             var = ticks.setdefault(genres.fold(g), tk.BooleanVar(value=False))
-            ttk.Checkbutton(box, text=g, variable=var).grid(row=n, column=0, sticky="w")
+            tick = ttk.Checkbutton(box, text=g, variable=var)
+            tick.grid(row=n, column=0, sticky="w")
+            tick.not_a_setting = True   # a pick for Add, gone when Settings closes (the reopening test passes it by)
             tk.Label(box, text=str(count), fg=PALETTE["help_fg"], font=HELP_FONT).grid(row=n, column=1, sticky="e",
                                                                                     padx=(10, 14))
             fams = [f["name"] for f in genres.families_of(g, items)]
