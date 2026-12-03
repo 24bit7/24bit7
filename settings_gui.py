@@ -3793,6 +3793,7 @@ class SettingsTab(tk.Frame):
             return
         for g in fam["genres"]:
             chip = tk.Frame(chips, highlightthickness=1, highlightbackground=edge, padx=6)
+            chip.pack(side="left")   # flow lays out what's packed
             tk.Label(chip, text=g).pack(side="left")
             x = tk.Label(chip, text="\u2715", fg=PALETTE["help_fg"], font=HELP_FONT, cursor="hand2")
             x.pack(side="left", padx=(6, 0))

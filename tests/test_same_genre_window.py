@@ -63,6 +63,18 @@ def test_genre_families_tab_makes_a_family_and_adds_ticked_genres(app, ui, monke
     fams = {f["name"]: sorted(f["genres"]) for f in genres.load()}
     assert fams == {"Chill": ["Downtempo", "Lounge", "Trip-Hop"], "Ambient": ["Ambient", "Downtempo"]}, fams
     assert not any(v.get() for v in s._genre_ticks.values()), "the ticks clear after Add"
+    ui.pump(0.3)
+
+    def chips(w):
+        """Genre chips on show in the family cards: a label in a frame the flow placed."""
+        out = []
+        for c in w.winfo_children():
+            if isinstance(c, tk.Label) and c.master.winfo_manager() == "place" and c.cget("text") != "✕":
+                out.append(c.cget("text"))
+            out += chips(c)
+        return out
+    import tkinter as tk
+    assert sorted(chips(s._families_win)) == ["Ambient", "Downtempo", "Downtempo", "Lounge", "Trip-Hop"],         "each family's genres show on its card"
     chill = next(f for f in genres.load() if f["name"] == "Chill")
     s._family_take(chill["id"], "Lounge")
     ui.pump(0.2)

@@ -66,6 +66,7 @@ SHOTS = [
     ("settings_buttons_ai_playlist", ["Settings", "Playlist Settings"], ["settings_gui.py", "buttons.py"],
      "button:AI Playlist:Playlist"),
     ("settings_filters", ["Settings", "Global Filters"], ["settings_gui.py", "filters.py"], None),   # a tab again (20 Nov 2026), Global Filters since 2 Dec 2026
+    ("settings_genre_families", ["Settings", "Global Filters"], ["settings_gui.py", "genres.py"], "families"),   # 3 Dec 2026
     ("settings_devices", ["Settings", "Devices"], ["settings_gui.py", "devices.py"], "device:demo-kitchen"),
     ("settings_discover_sites", ["Settings", "Discover"], ["settings_gui.py"], None),
     ("settings_keys", ["Settings", "Keys"], ["settings_gui.py"], None),
@@ -96,6 +97,10 @@ DEMO_ENV = {"HIDDEN_ZONES": "", "DEFAULT_ZONE": "Speakers", "FOLLOW_ACTIVE_ZONE"
             # Deep Cuts on, Spaced, so More Options and the console show it; ? off, as it starts
             "DEEP_CUTS_ARTISTS": "spaced", "DEEP_CUTS_TRACKS": "spaced", "DEEP_CUTS_VIBE": "spaced", "PLAY_HELP": "0",
             "THEME": "light", "ACCENT_COLOUR": ""}   # the manual is light, and its console the default green
+# Settings > Global Filters > Genre Families: a library's genres and how many tracks have each
+DEMO_GENRES = [("Rock/Pop", 4812), ("Dance/Electronic", 2207), ("Heavy Rock/Metal", 1960), ("Trip-Hop", 1184),
+               ("Jazz", 903), ("Grunge", 611), ("Downtempo", 544), ("Soundtrack", 498), ("Industrial", 302),
+               ("Reggae", 266), ("Soul/Funk", 241), ("Lounge", 118), ("Classical", 97)]
 # JRiver Playlists: one playlist blended and one with Non-stop, so the shot shows both
 DEMO_SAVED_ROWS = {"201": {"blend": "tracks"}, "202": {"nonstop": "artists"}}
 DEMO_DEVICES = [("demo-kitchen", "Kitchen Echo", "Kitchen", 0, "2026-10-04 10:41"),
@@ -262,6 +267,7 @@ Done: 30 tracks queued in Kitchen, 31 not in library, 14 s."""
 DEMO_GERMAN = {
     "Kitchen Tracks": "Küchen-Titel", "Stereo only": "Nur Stereo",   # the demo button and filter
     "Friday Rock": "Freitags-Rock",   # the demo stack of three sources
+    "Heavy": "Hart", "Chill": "Entspannt",   # the demo Genre Families (1.47.0)
     "Track Matching: The Beatles - Here Comes The Sun  (target 30, at most 2 per artist)":
         "Titel-Abgleich: The Beatles - Here Comes The Sun  (Ziel 30, höchstens 2 pro Künstler)",
     "ListenBrainz: 40 similar tracks (from cache)": "ListenBrainz: 40 ähnliche Titel (aus dem Cache)",
@@ -489,6 +495,10 @@ def start_demo(gui, temp):
     library.has_artist = lambda name: library.norm(name or "") in owned   # never the real library
     library.album_list = lambda: list(DEMO_ALBUMS)
     library.artist_list = lambda: sorted(DEMO_OWNED, key=str.lower)   # the Search tab's list (1.40.0)
+    import genres   # Genre Families (1.47.0): a library's genres, and two families
+    genres.library_genres = lambda: list(DEMO_GENRES)
+    genres.save([genres.new(in_language("Heavy"), ["Heavy Rock/Metal", "Grunge", "Industrial"]),
+                 genres.new(in_language("Chill"), ["Trip-Hop", "Downtempo", "Lounge"])])
     try:
         import discover_stats
         discover_stats.fetch_tags = lambda names, cancelled=None: 0   # no Last.fm in demo mode
@@ -518,7 +528,8 @@ def start_demo(gui, temp):
     buttons.set_shortcut(kitchen["id"], "Ctrl+Alt+2")
     # a stack of three sources (1 Dec 2026): Deezer, Deezer Radio and ListenBrainz, thirty, twenty and ten tracks
     friday = buttons.add(in_language("Friday Rock"), "artists")
-    buttons.set_settings(friday["id"], dict(friday["settings"], SIMILAR_SOURCES="deezer", SIMILAR_ARTIST_TRACK_COUNT="30"))
+    buttons.set_settings(friday["id"], dict(friday["settings"], SIMILAR_SOURCES="deezer", SIMILAR_ARTIST_TRACK_COUNT="30",
+                                            SAME_GENRE_ARTISTS="family"))   # Same Genre on its Filters (1.47.0)
     for source, count in (("deezer_radio", "20"), ("listenbrainz", "10")):
         made = buttons.add_config(friday["id"], "artists")
         buttons.set_config_settings(friday["id"], len(made["configs"]),
@@ -983,6 +994,9 @@ def main():
                 phrase = next((ph for ph, _l, use, _s in devices.rows(device_id) if use == devices.OWN
                                and devices.for_device(device_id)["buttons"].get(ph)), "music_like")
                 play.settings._device_slot_page(device_id, phrase)   # with Use at the top (2 Dec 2026)
+                settle(root, 0.5)
+            elif action == "families":   # Global Filters' Genre Families tab, two families made (1.47.0)
+                play.settings._open_families()
                 settle(root, 0.5)
             elif action == "multiroom":   # Settings > Other scrolled to Multiroom, the kit "found" (1.32.0)
                 show_multiroom(play.settings, root)

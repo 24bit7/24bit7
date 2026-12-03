@@ -309,6 +309,11 @@ All settings live in a `.env` file next to the app. The Settings tab is the inte
 
 ---
 
+## What's new in 1.47.0
+
+- **Same Genre**, a new filter for Artist Matching and Track Matching: only songs in the seed track's genre, read from your own Genre tags, song by song. Or the seed's genre and its **Genre Families**, so Trip-Hop can bring Downtempo and Lounge with it.
+- **Genre Families**, a new tab under Settings > Global Filters: make families of genres that play nicely together, from the genres in your library. A genre can be in several.
+
 ## What's new in 1.46.2
 
 - **Only the filters that do something.** A filter none of a playlist's sources can use no longer shows: Adaptive Selections is gone from a playlist that asks Deezer Radio alone, and from + Add Filter there. Its setting is kept for a source that can use it.
