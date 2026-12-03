@@ -1,6 +1,6 @@
 """
 Playlist Selection as sentences (Ben, 2 Nov 2026), in place of the Seed and Review Mode columns: "When Seed
-is Current Track" and, on a standard playlist, "When Seed is Playing Now", each a line with its boxes in it;
+is Current Track" and "When Seed is Playing Now" (every playlist since 3 Dec 2026), each a line with its boxes in it;
 "Separate Settings for Review Mode" ticked shows the two lines again in an orange box, saved as REVIEW_ keys.
 """
 
@@ -65,12 +65,15 @@ def test_the_current_track_line_saves_into_the_playlist_and_the_limit_tick_greys
     assert not ui.errors, ui.errors
 
 
-def test_playing_now_figures_save_to_env(app, ui):
+def test_playing_now_figures_save_into_the_playlist(app, ui):
+    """Ben, 3 Dec 2026: the playlist's own, not one set in .env for every playlist."""
+    import buttons
     import settings_gui
     page, p = option_pair(ui)
     set_box(p.seed_boxes["pn"]["PN_SAMPLE_ARTISTS"], "7", ui)
+    assert buttons.standard("artists")["settings"]["PN_SAMPLE_ARTISTS"] == "7"
+    # the standard playlist also writes .env, as it always has: a playlist with none of its own starts from it
     assert settings_gui.read_env().get("PN_SAMPLE_ARTISTS") == "7"
-    assert app.engine.playing_now_artist_figures()["PN_SAMPLE_ARTISTS"] == 7
 
 
 def test_review_mode_uses_the_same_settings_unticked_shows_the_orange_box_and_saves_as_review_keys(app, ui):
@@ -105,12 +108,12 @@ def test_review_mode_uses_the_same_settings_unticked_shows_the_orange_box_and_sa
 
 
 def test_similar_tracks_lines(app, ui):
-    import settings_gui
+    import buttons
     page, p = option_pair(ui, "Similar Tracks")
     sb = p.seed_boxes["pn"]["PN_TRACKS_PER_SAMPLE"]
-    assert sb.get() == "6"
+    before = sb.get()
     set_box(sb, "8", ui)
-    assert settings_gui.read_env().get("PN_TRACKS_PER_SAMPLE") == "8"
+    assert buttons.configs(buttons.standard("tracks"))[p.config_index]["settings"]["PN_TRACKS_PER_SAMPLE"] == "8", before
     texts = texts_in(page)
     assert "tracks from Playing Now, take" in texts and "Every column" not in texts
     assert "Variety" in texts and "Order" in texts, "the two choices stay under the lines"
@@ -130,12 +133,17 @@ def test_profiles_carry_the_new_settings(app):
     assert "SEED_PLAYING_NOW_SEEN" not in keys   # the first-time note never comes back with a profile
 
 
-def test_a_button_of_your_own_has_only_the_current_track_line(app, ui):
+def test_a_copy_has_both_seed_lines_and_saves_its_own_playing_now_figures(app, ui):
+    """The bug (Ben, 3 Dec 2026): a copy of Similar Artists had only the Current Track line."""
     import buttons
-    buttons.add("Sunday", "artists")
-    page, p = option_pair(ui, "Sunday")
+    copy = buttons.duplicate(buttons.standard("artists")["id"])
+    page, p = option_pair(ui, copy["name"])
     texts = texts_in(page)
-    assert "When Seed is Current Track" in texts and "When Seed is Playing Now" not in texts, texts
-    assert "Separate Settings for Review Mode" not in texts
-    assert set(p.seed_boxes) == {"current"}
+    assert "When Seed is Current Track" in texts and "When Seed is Playing Now" in texts, texts
+    assert "Review Mode uses the same settings" not in texts
+    assert set(p.seed_boxes) == {"current", "pn"}
+    set_box(p.seed_boxes["pn"]["PN_ARTISTS_PER_SAMPLE"], "2", ui)
+    assert buttons.get(copy["id"])["settings"]["PN_ARTISTS_PER_SAMPLE"] == "2"
+    assert buttons.standard("artists")["settings"].get("PN_ARTISTS_PER_SAMPLE") != "2", "the original keeps its own"
+    assert not ui.errors, ui.errors
     assert not ui.errors, ui.errors

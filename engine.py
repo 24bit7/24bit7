@@ -31,7 +31,7 @@ def app_dir():
 
 
 APP_DIR = app_dir()
-VERSION = "1.47.0"
+VERSION = "1.47.1"
 
 
 def git_branch(folder):
@@ -371,6 +371,10 @@ PROFILE_KEYS = {
                    for part in ("SOURCES_MODE", "ARTIST_SOURCES", "ARTIST_AGREE", "TRACK_SOURCES", "TRACK_AGREE",
                                 "FROM", "MODERATOR")],
                  *[f"NONSTOP_{g}_MODE" for g in ("ARTISTS", "TRACKS", "TOP", "VIBE")],
+                 # each playlist's own Playing Now figures (Ben, 3 Dec 2026), no longer one set for every playlist
+                 "PN_SAMPLE_ARTISTS", "PN_ARTISTS_PER_SAMPLE", "PN_TRACKS_PER_ARTIST_POOL", "PN_TRACKS_PER_ARTIST_PICK",
+                 "PN_SIMILAR_ARTIST_TRACK_COUNT", "PN_SIMILAR_ARTIST_TRACK_LIMIT",
+                 "PN_SAMPLE_TRACKS", "PN_TRACKS_PER_SAMPLE", "PN_SIMILAR_TRACK_PER_ARTIST",
                  *[f"INNER_CIRCLE_{g}{part}" for g in ("ARTISTS", "TRACKS")
                    for part in ("", "_SIZE", "_AGREE", "_FALLBACK", "_FALLBACK_MIN")],
                  "SKIP_LONG_CLOSERS", "LONG_CLOSER_MINUTES",
@@ -8074,6 +8078,16 @@ def _env_now():
         return {}
 
 
+def _figures_env():
+    """
+    Where a build's Playing Now figures come from (Ben, 3 Dec 2026): the playlist's own, laid over .env, which
+    keeps the one set every playlist shared before, for a playlist made before it had its own.
+    """
+    env = _env_now()
+    env.update({k: v for k, v in PROFILE.items() if k.startswith("PN_")})
+    return env
+
+
 def _figure(env, key, default, low, high):
     try:
         return max(low, min(high, int(str(env.get(key, "")).strip())))
@@ -8092,7 +8106,7 @@ def playing_now_artist_figures(review=False):
     Similar Artists' Playing Now figures. A Review build uses Review Mode's Playing Now column
     when its Mirror Playing Now is unticked (REVIEW_SAME_ARTISTS_PN=0).
     """
-    env = _env_now()
+    env = _figures_env()
     use_review = review and env.get("REVIEW_SAME_ARTISTS_PN", "1").strip().lower() in ("0", "false", "no")
     out = {}
     for key, (default, low, high) in PLAYING_NOW_ARTIST_FIGURES.items():
@@ -8915,7 +8929,7 @@ def playing_now_track_figures(review=False):
     Similar Tracks' Playing Now figures. A Review build uses Review Mode's Playing Now column
     when its Mirror Playing Now is unticked (REVIEW_SAME_TRACKS_PN=0).
     """
-    env = _env_now()
+    env = _figures_env()
     use_review = review and env.get("REVIEW_SAME_TRACKS_PN", "1").strip().lower() in ("0", "false", "no")
     out = {}
     for key, (default, low, high) in PLAYING_NOW_TRACK_FIGURES.items():

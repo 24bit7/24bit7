@@ -333,7 +333,8 @@ def test_deep_cuts_switch_on_every_button_and_the_standard_one_reaches_env(app, 
     assert not ui.errors, ui.errors[0]
 
 
-def test_the_playing_now_line_and_review_tick_are_only_on_the_standard_button(app, ui):
+def test_the_playing_now_line_is_on_every_playlist_and_the_review_tick_only_on_the_standard(app, ui):
+    """Ben, 3 Dec 2026: each playlist keeps its own Playing Now figures, so a copy has the line too."""
     import buttons
     from tkinter import ttk
     pick_button(ui, "Similar Artists")
@@ -345,7 +346,7 @@ def test_the_playing_now_line_and_review_tick_are_only_on_the_standard_button(ap
     pick_button(ui, "Sunday")
     page = inner_page(ui, "Playlist")
     texts = labels(page) + [w.cget("text") for w in walk(page) if isinstance(w, ttk.Checkbutton)]
-    assert "When Seed is Playing Now" not in texts and "Review Mode uses the same settings" not in texts
+    assert "When Seed is Playing Now" in texts and "Review Mode uses the same settings" not in texts
     assert "When Seed is Current Track" in texts and "tracks, from" in texts
 
 

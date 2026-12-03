@@ -121,12 +121,14 @@ _OWN = {
     "artists": ["SIMILAR_SOURCES", "SIMILAR_MIN_AGREEMENT", "LISTENBRAINZ_ALGORITHM", "AI_MODERATOR_ARTISTS",
                 "SIMILAR_ARTIST_TRACK_COUNT", "SIMILAR_ARTIST_TRACK_LIMIT", "SIMILAR_ARTIST_LIMIT",
                 "TRACKS_PER_ARTIST_POOL", "TRACKS_PER_ARTIST_PICK", "NONSTOP_ARTISTS_USING", "MATCH_TEMPO_ARTISTS",
-                "ADAPTIVE_ARTISTS", "SAME_GENRE_ARTISTS",
+                "ADAPTIVE_ARTISTS", "SAME_GENRE_ARTISTS", *engine.PLAYING_NOW_ARTIST_FIGURES,
+                "PN_SIMILAR_ARTIST_TRACK_LIMIT",
                 "INNER_CIRCLE_ARTISTS", "INNER_CIRCLE_ARTISTS_SIZE", "INNER_CIRCLE_ARTISTS_AGREE",
                 "INNER_CIRCLE_ARTISTS_FALLBACK", "INNER_CIRCLE_ARTISTS_FALLBACK_MIN"],
     "tracks": ["SIMILAR_TRACK_SOURCES", "SIMILAR_TRACK_MIN_AGREEMENT", "LISTENBRAINZ_TRACK_ALGORITHM",
                "AI_MODERATOR_TRACKS", "SIMILAR_TRACK_COUNT", "SIMILAR_TRACK_PER_ARTIST", "SIMILAR_TRACK_ORDER",
                "SIMILAR_TRACK_VARIETY", "NONSTOP_TRACKS_USING", "MATCH_TEMPO_TRACKS", "SAME_GENRE_TRACKS",
+               *engine.PLAYING_NOW_TRACK_FIGURES,
                "INNER_CIRCLE_TRACKS", "INNER_CIRCLE_TRACKS_SIZE", "INNER_CIRCLE_TRACKS_AGREE",
                "INNER_CIRCLE_TRACKS_FALLBACK", "INNER_CIRCLE_TRACKS_FALLBACK_MIN"],
     "top": ["TOP_TRACK_SOURCES", "TOP_TRACKS_COUNT", "TOP_TRACKS_ORDER", "ADAPTIVE_TOP", "NONSTOP_TOP_USING",
@@ -938,6 +940,49 @@ def _radio_alone(items, fresh=False):
     return items
 
 
+PN_OWN_KEY = "playing_now_own"   # meta: each playlist given its own copy of the shared Playing Now figures
+
+
+def pn_keys(kind):
+    """A kind's Playing Now figures, kept in each playlist since 3 Dec 2026 ([] for a kind with none)."""
+    if kind == "artists":
+        return [*engine.PLAYING_NOW_ARTIST_FIGURES, "PN_SIMILAR_ARTIST_TRACK_LIMIT"]
+    return list(engine.PLAYING_NOW_TRACK_FIGURES) if kind == "tracks" else []
+
+
+def _own_playing_now(items, fresh=False):
+    """
+    3 Dec 2026, 1.47.1 (Ben: "I didn't realise it was universal, I don't think it should be"). The Playing Now
+    figures were one set in .env that every playlist used, shown only on the standard playlist's page, so a copy
+    or a playlist from a template had no Playing Now line. Once: every Artist Matching and Track Matching source
+    of every playlist gets its own copy of the set it was using, so no build changes. A device's playlists are
+    left out (voice always seeds from the current track). A figure .env never had stays out, and its default
+    still applies.
+    """
+    con = engine.db()
+    if con.execute("SELECT 1 FROM meta WHERE key=?", (PN_OWN_KEY,)).fetchone():
+        return items
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (PN_OWN_KEY,))
+    con.commit()
+    if fresh:
+        return items
+    env = engine._env_now()
+    changed = False
+    for b in items:
+        if b.get("device") or b.get("kind") in (None, RADIO):
+            continue
+        for settings, kind in [(b.setdefault("settings", {}), b["kind"])] + [
+                (c.setdefault("settings", {}), c.get("kind")) for c in b.get("configs") or []]:
+            for key in pn_keys(kind):
+                value = (env.get(key) or "").strip()
+                if value and key not in settings:
+                    settings[key] = value
+                    changed = True
+    if changed:
+        save(items)
+    return items
+
+
 def load():
     """Every button, in the order shown. The first call ever makes them from today's settings."""
     items = _stored()
@@ -945,7 +990,7 @@ def load():
     if fresh:
         upgrade()
         items = _stored() or []
-    items = _radio_alone(_drop_retired(_retire_simple(items, fresh=fresh)), fresh=fresh)
+    items = _own_playing_now(_radio_alone(_drop_retired(_retire_simple(items, fresh=fresh)), fresh=fresh), fresh=fresh)
     return settle(_adopt_stack(_adopt_main_filter(_share_radio_once(_adopt_131(_adopt_env_shortcuts(_adopt_130(
         _rename_shipped(items))))))))
 
@@ -1193,8 +1238,9 @@ SHIPPED_TRACK_STACK = (("listenbrainz", "15"), ("youtube", "15"))
 def ship_tracks(b):
     """A Track Matching playlist laid out as shipped: a tab per source in SHIPPED_TRACK_STACK, on its own settings."""
     base = dict(b.get("settings") or template_settings("tracks"))
-    tabs = [dict(base, SIMILAR_TRACK_SOURCES=code, SIMILAR_TRACK_MIN_AGREEMENT="1", SIMILAR_TRACK_COUNT=count)
-            for code, count in SHIPPED_TRACK_STACK]
+    # each tab takes half of Playing Now's six similar tracks a sample too (3 Dec 2026), so thirty in all, not sixty
+    tabs = [dict(base, SIMILAR_TRACK_SOURCES=code, SIMILAR_TRACK_MIN_AGREEMENT="1", SIMILAR_TRACK_COUNT=count,
+                 PN_TRACKS_PER_SAMPLE="3") for code, count in SHIPPED_TRACK_STACK]
     b["settings"] = tabs[0]
     b["configs"] = [{"kind": "tracks", "settings": s} for s in tabs[1:]]
     b["mix"] = tidy_mix(b.get("mix"), len(tabs))

@@ -770,8 +770,9 @@ class ProfilePage:
         for key in PLAYLIST_TEXT_KEYS:
             if key in v:
                 out[key] = v[key].get().strip()
-        if "SIMILAR_ARTIST_TRACK_LIMIT" in v:
-            out["SIMILAR_ARTIST_TRACK_LIMIT"] = "1" if v["SIMILAR_ARTIST_TRACK_LIMIT"].get() else "0"
+        for key in ("SIMILAR_ARTIST_TRACK_LIMIT", "PN_SIMILAR_ARTIST_TRACK_LIMIT"):
+            if key in v:
+                out[key] = "1" if v[key].get() else "0"
         for group, (on, using, rounds, _) in getattr(self, "drift", {}).items():
             name = f"DRIFT_{group.upper()}"
             out[name] = "1" if on.get() else "0"
@@ -852,7 +853,9 @@ PLAYLIST_TEXT_KEYS = ["SIMILAR_ARTIST_TRACK_COUNT", "SIMILAR_ARTIST_LIMIT", "TRA
                       "SIMILAR_TRACK_ORDER", "SIMILAR_TRACK_VARIETY", "TOP_TRACKS_COUNT", "TOP_TRACKS_ORDER",
                       "VIBE_TRACK_COUNT", "VIBE_PER_ARTIST",
                       "SKIP_PLAYED_ARTISTS_DAYS", "SKIP_PLAYED_TRACKS_DAYS",
-                      "SKIP_PLAYED_TOP_DAYS", "SKIP_PLAYED_VIBE_DAYS"]
+                      "SKIP_PLAYED_TOP_DAYS", "SKIP_PLAYED_VIBE_DAYS",
+                      # each playlist's own Playing Now figures (3 Dec 2026)
+                      *engine.PLAYING_NOW_ARTIST_FIGURES, *engine.PLAYING_NOW_TRACK_FIGURES]
 
 # Drift using: (saved value, label shown). AI is for vibe playlists only, and never the default.
 DRIFT_USING_OPTIONS = [("artists", N_("Similar artists")), ("tracks", N_("Similar tracks")), ("ai", "AI")]
@@ -1036,7 +1039,7 @@ RADIO_LINE_HELP = N_("Deezer Radio gives songs, not artists: about a hundred eac
                      "the songs you own, the ones named most often the most likely. At most: includes the seed artist.")
 RADIO_PN_HELP = N_("The Play tab's Seed set to Playing Now: a few artists are picked at random from the whole list and "
                    "each one's radio is asked in turn, so the songs take turns between them. Tracks already in Playing "
-                   "Now are left out. Standard playlist only.")
+                   "Now are left out.")
 
 
 def source_codes(value):
@@ -5364,12 +5367,22 @@ class SettingsTab(tk.Frame):
                 self._filter_register("variety", lambda: var.get() in ("yes", "1", "true"),
                                       lambda on: (var.set("yes" if on else "no"), p.save()))
 
+        def pn_line():
+            """
+            Whether the page has a Playing Now line (Ben, 3 Dec 2026): every playlist and every source of a stack,
+            as each keeps its own figures; not a device's playlist, as voice always seeds from the current track.
+            """
+            return p.columns if p.button is None else not p.button.get("device")
+
+        def pn_store():
+            return "env" if p.button is None else "config"   # a playlist's own; the old Settings page kept .env's
+
         def seed_line(label, colour, parts, store="config", pady=(8, 0), note=None):
             """
             One line of Playlist Selection (Ben, 2 Nov 2026): the label on its own line, then the sentence with
             its boxes in it. parts: text, (key, default, lo, hi) for a number box, or ("tick", key, default) for
             a tick that greys the box after it. store: "config" saves into the config (p.vars and p.save); "env"
-            straight to .env (Playing Now's PN_ keys, standard playlist only); "review" to .env as REVIEW_<key>.
+            straight to .env; "review" to .env as REVIEW_<key>.
             Returns {key: its box}.
             """
             box = where["box"]
@@ -6227,13 +6240,13 @@ class SettingsTab(tk.Frame):
             p.pick_sb = p.seed_boxes["current"]["TRACKS_PER_ARTIST_PICK"]
             if not radio:
                 p.vars["TRACKS_PER_ARTIST_POOL"].trace_add("write", lambda *a: sync_pick_limit(p))
-            if p.columns:
-                p.seed_boxes["pn"] = seed_line(t("When Seed is Playing Now"), seed_fg, pn, store="env",
+            if pn_line():
+                p.seed_boxes["pn"] = seed_line(t("When Seed is Playing Now"), seed_fg, pn, store=pn_store(),
                                                note=t(RADIO_PN_HELP) if radio else
                                                t("The Play tab's Seed set to Playing Now: a few artists are picked at "
                                                  "random from the whole list, and each in turn brings its own share of "
                                                  "similar artists, so the results are usually broader than Current "
-                                                 "Track. Tracks already in Playing Now are left out. Standard playlist only."))
+                                                 "Track. Tracks already in Playing Now are left out."))
             adaptive()
             recent("artists")
             tempo("artists")
@@ -6282,11 +6295,11 @@ class SettingsTab(tk.Frame):
             p.seed_boxes["current"] = seed_line(t("When Seed is Current Track"), PALETTE["text"], current, pady=(0, 0),
                                                 note=t(TARGET_HELP) + "\n\n" + t("At most: includes the seed artist. Under Playing "
                                                                                  "Now it counts across the whole new list."))
-            if p.columns:
-                p.seed_boxes["pn"] = seed_line(t("When Seed is Playing Now"), seed_fg, pn, store="env",
+            if pn_line():
+                p.seed_boxes["pn"] = seed_line(t("When Seed is Playing Now"), seed_fg, pn, store=pn_store(),
                                                note=t("The Play tab's Seed set to Playing Now: a few tracks are picked at random "
                                                       "from the whole list, each from a different artist while there are artists "
-                                                      "left, and each in turn finds its share of similar tracks. Standard playlist only."))
+                                                      "left, and each in turn finds its share of similar tracks."))
             variety()   # a filter you add (2 Dec 2026), its own row under the sentence before
             order("SIMILAR_TRACK_ORDER", "shuffled", [N_("shuffled"), N_("similar first")],
                   t("Similar first keeps the order the sources agreed on, strongest matches first. Under Playing "
