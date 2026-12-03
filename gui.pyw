@@ -54,6 +54,7 @@ import embellish
 import radio
 import overrides
 import profiles
+import reset
 from ai_dialog import AIPlaylistDialog
 import buildlog
 import support_gui
@@ -5085,6 +5086,7 @@ def main():
     _enable_dpi_awareness()
     _set_app_id()
     closed_other = _close_other_copy()
+    reset_line = reset.apply_pending()          # Reset or Restore in Settings > Other, once the old copy has gone
     loaded_profile = profiles.apply_pending()   # a profile chosen with Load, before anything reads a setting
     i18n.set_language(engine.UI_LANGUAGE)       # once, before any screen is built: switching restarts the app
     root = tk.Tk()
@@ -5106,6 +5108,8 @@ def main():
     settings = SettingsTab(nb)
     play.settings = settings   # the Play tab shows AI usage in step with Settings > Keys
     settings.play = play       # Settings > Keys > Use AI greys the Play tab's AI pieces out or back in
+    if reset_line:
+        root.after(800, lambda: print(reset_line))
     if loaded_profile:
         root.after(800, lambda: print(t('Profile "{loaded_profile}" loaded.', loaded_profile=loaded_profile)))
     nb.add(play, text=t("Play"))

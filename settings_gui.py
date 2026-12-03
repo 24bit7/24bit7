@@ -6971,6 +6971,173 @@ class SettingsTab(tk.Frame):
                       "last track played when its Playing Now is empty, and plays to that zone.\n"
                       "A button's shortcut is set on its page under Buttons."))
         self._build_shortcuts(box)
+        self._build_reset_section(tab)
+
+    # --- Reset: back to factory settings, keeping what you tick, and back again (Ben, 3 Dec 2026) ----------
+
+    def _build_reset_section(self, tab):
+        import reset
+        box = section(tab, t("Reset"),
+                      t("Reset to Factory Settings puts 24bit7 back as a fresh download, keeping the parts you tick. "
+                        "Your settings are saved as a profile first, and a full copy is kept, so Restore From a Reset "
+                        "can bring any part back. JRiver and your music aren't touched."))
+        row = tk.Frame(box)
+        row.grid(row=0, column=0, sticky="w")
+        self.reset_button = FlatButton(row, text=t("Reset to Factory Settings..."), command=self._open_reset)
+        self.reset_button.pack(side="left")
+        self.restore_button = FlatButton(row, text=t("Restore From a Reset..."), command=self._open_restore, quiet=True)
+        self.restore_button.pack(side="left", padx=(10, 0))
+        if not reset.resets():
+            self.restore_button.config(state="disabled")
+            Tooltip(self.restore_button, t("Nothing to restore yet: each reset keeps a copy to restore from."))
+
+    def _reset_window(self, title, lead):
+        win = tk.Toplevel(self)
+        win.title(title)
+        win.transient(self.winfo_toplevel())
+        win.resizable(False, False)
+        body = tk.Frame(win, padx=16, pady=12)
+        body.pack(fill="both", expand=True)
+        tk.Label(body, text=lead, wraplength=scaled(body, 460), justify="left", anchor="w").pack(anchor="w", fill="x")
+        return win, body
+
+    def _reset_ticks(self, body, parts, details):
+        """A tick per part, all ticked, each with its line under it. Returns {part: BooleanVar}."""
+        import reset
+        ticks = {}
+        for part in parts:
+            v = tk.BooleanVar(value=True)
+            ticks[part] = v
+            line = tk.Frame(body)
+            line.pack(anchor="w", fill="x", pady=(6, 0))
+            ttk.Checkbutton(line, text=t(reset.NAMES[part]), variable=v).pack(anchor="w")
+            tk.Label(line, text=details[part], font=HELP_FONT, fg=PALETTE["help_fg"], wraplength=scaled(body, 430),
+                     justify="left", anchor="w").pack(anchor="w", padx=(24, 0))
+        return ticks
+
+    def _reset_details(self):
+        import phone
+        import reset
+        answers, size = reset.cache_size()
+        return {
+            "keys": t("Settings > Keys, JRiver's address, user and password, the Tidal sign-in, and Alexa's key "
+                      "with Voice Commands on or off."),
+            "devices": t("Alexa devices' names, zones and Enable Switch To; phones, their codes, folders and what "
+                         "was copied; This PC's folder."),
+            "zones": t("Zones shown, the default zone and Follow; Multiroom and its calibration; Start with Windows "
+                       "and the tray."),
+            "shortcuts": t("Switch Zones, Switch Profiles, Keep It Going and the rest, and the keys on shipped "
+                           "playlists."),
+            "look": t("Language, Theme and Accent Colour."),
+            "cache": t("What the sources have already answered ({size}, {answers} answers), and Radio's genres for "
+                       "your artists, so your stations stay put.", size=phone.size_text(size), answers=f"{answers:,}"),
+            "playlists": t("Your playlists, Global Filters, Playlists & Albums, the Play tab's choices, and each "
+                           "device's Own Settings and Use."),
+            "radio": t("Your station names and Edit Pillars changes."),
+            "hidden": t("The tracks you've hidden."),
+            "history": t("Discover's sessions and the Log of builds."),
+        }
+
+    def _open_reset(self):
+        import reset
+        win, body = self._reset_window(t("Reset to Factory Settings"),
+                                       t("Puts 24bit7 back as it was when you first downloaded it, keeping what you "
+                                         "tick. JRiver, your library and your music aren't touched."))
+        quick = tk.Frame(body)
+        quick.pack(anchor="w", pady=(10, 0))
+        ticks = self._reset_ticks(body, reset.PC_PARTS, self._reset_details())
+        warn = tk.Label(body, text="", fg=PALETTE["amber"], wraplength=scaled(body, 460), justify="left", anchor="w")
+        warn.pack(anchor="w", fill="x", pady=(12, 0))
+        foot = tk.Frame(body)
+        foot.pack(fill="x", pady=(12, 0))
+        name = reset.backup_profile_name()
+
+        def show(*_):
+            none = not any(v.get() for v in ticks.values())
+            warn.config(text=(t("Everything goes. ") if none else "") + t(
+                "First your settings are saved as the profile {profile}, and a full copy goes into backups for "
+                "Restore. Then 24bit7 restarts as a fresh install.", profile=name))
+            go.config(text=t("Reset Everything and Restart") if none else t("Reset and Restart"))
+
+        def set_all(on):
+            for v in ticks.values():
+                v.set(on)
+
+        def go_ahead():
+            reset.queue_reset([p for p, v in ticks.items() if v.get()])
+            win.destroy()
+            self.winfo_toplevel().event_generate("<<Restart24bit7>>")
+        for v in ticks.values():
+            v.trace_add("write", show)
+        ttk.Button(quick, text=t("Keep All of These"), command=lambda: set_all(True)).pack(side="left")
+        ttk.Button(quick, text=t("Reset Everything"), command=lambda: set_all(False)).pack(side="left", padx=(6, 0))
+        go = ttk.Button(foot, text="", command=go_ahead)
+        go.pack(side="right")
+        ttk.Button(foot, text=t("Cancel"), command=win.destroy).pack(side="right", padx=(0, 6))
+        show()
+        win.ticks, win.go, win.warn, win.go_ahead = ticks, go, warn, go_ahead   # for the tests
+        self.reset_window = win
+        return win
+
+    def _open_restore(self):
+        import reset
+        found = reset.resets()
+        if not found:
+            return None
+        win, body = self._reset_window(t("Restore From a Reset"),
+                                       t("Brings back what you tick, as it was just before a reset. Anything you "
+                                         "leave unticked stays as it is now."))
+        top = tk.Frame(body)
+        top.pack(anchor="w", pady=(10, 0))
+        tk.Label(top, text=t("From"), font=LABEL_FONT).pack(side="left")
+        labels = [reset.label(m) for _f, m in found]
+        when = tk.StringVar(value=labels[0])
+        TCombobox(top, textvariable=when, values=labels, state="readonly",
+                  width=max(len(x) for x in labels) + 2).pack(side="left", padx=(8, 0))
+        quick = tk.Frame(body)
+        quick.pack(anchor="w", pady=(8, 0))
+        details = self._reset_details()
+        ticks = {}
+        for heading, parts in ((t("This PC"), reset.PC_PARTS),
+                               (t("What a profile also holds, and the rest"), reset.RESTORE_ONLY)):
+            tk.Label(body, text=heading, font=HELP_FONT, fg=PALETTE["help_fg"]).pack(anchor="w", pady=(10, 0))
+            ticks.update(self._reset_ticks(body, parts, details))
+        warn = tk.Label(body, text="", fg=PALETTE["amber"], wraplength=scaled(body, 460), justify="left", anchor="w")
+        warn.pack(anchor="w", fill="x", pady=(12, 0))
+        foot = tk.Frame(body)
+        foot.pack(fill="x", pady=(12, 0))
+
+        def chosen():
+            return [p for p, v in ticks.items() if v.get()]
+
+        def show(*_):
+            n = len(chosen())
+            warn.config(text=t("{n} of {total} parts come back from {when}, replacing what's there now. A copy of "
+                               "now is kept first, so this can be undone too. Then 24bit7 restarts.",
+                               n=n, total=len(ticks), when=when.get()) if n else t("Tick at least one part to restore."))
+            go.state(["!disabled"] if n else ["disabled"])
+
+        def set_all(on):
+            for v in ticks.values():
+                v.set(on)
+
+        def go_ahead():
+            folder = found[labels.index(when.get())][0]
+            reset.queue_restore(folder, chosen())
+            win.destroy()
+            self.winfo_toplevel().event_generate("<<Restart24bit7>>")
+        for v in ticks.values():
+            v.trace_add("write", show)
+        when.trace_add("write", show)
+        ttk.Button(quick, text=t("Tick All"), command=lambda: set_all(True)).pack(side="left")
+        ttk.Button(quick, text=t("Untick All"), command=lambda: set_all(False)).pack(side="left", padx=(6, 0))
+        go = ttk.Button(foot, text=t("Restore and Restart"), command=go_ahead)
+        go.pack(side="right")
+        ttk.Button(foot, text=t("Cancel"), command=win.destroy).pack(side="right", padx=(0, 6))
+        show()
+        win.ticks, win.go, win.warn, win.when, win.go_ahead = ticks, go, warn, when, go_ahead   # for the tests
+        self.restore_window = win
+        return win
 
     # --- About -------------------------------------------------------------------
 
