@@ -31,7 +31,7 @@ def app_dir():
 
 
 APP_DIR = app_dir()
-VERSION = "1.47.2"
+VERSION = "1.47.3"
 
 
 def git_branch(folder):
@@ -1384,10 +1384,43 @@ def db():
                         con.execute("UPDATE meta SET value=? WHERE key='radio_tags'",
                                     (json.dumps({k: v for k, v in tags.items() if v}),))
                     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('radio_tags_empties_cleared', '1')")
+                if not con.execute("SELECT 1 FROM meta WHERE key=?", (MB_NAMES_KEY,)).fetchone():
+                    _forget_first_hit_ids(con)
                 con.commit()
                 _db = con
                 import_legacy_csv()
     return _db
+
+
+def _forget_first_hit_ids(con):
+    """
+    Once, at the upgrade (5 Dec 2026): every MusicBrainz ID kept until now was MusicBrainz's first hit for the
+    name, unread, and a found ID is kept for good, so "Beck" would stay Rufus Beck. They all go, and are found
+    again as they're needed, with ListenBrainz's answers kept under them (similar artists, top tracks, the hits
+    Select From Hits counts). Radio's genres are another matter: most were Last.fm's, which can't be asked again,
+    so only the artists MusicBrainz gave no genres go now (many were a stranger or nobody), and the IDs behind
+    the rest are set aside for radio.check_kept_names, which drops any that turn out to be someone else's.
+    """
+    ids = {}
+    for known, payload in con.execute("SELECT key, payload FROM cache WHERE source='MusicBrainz' AND kind='mbid'"):
+        try:
+            ids[known] = json.loads(payload)
+        except ValueError:
+            pass
+    row = con.execute("SELECT value FROM meta WHERE key='radio_tags'").fetchone()
+    try:
+        tags = json.loads(row[0]) if row and row[0] else None
+    except ValueError:
+        tags = None
+    if isinstance(tags, dict):
+        con.execute("UPDATE meta SET value=? WHERE key='radio_tags'",
+                    (json.dumps({k: v for k, v in tags.items() if v}),))
+        check = {k: ids[k] for k, v in tags.items() if v and ids.get(k)}
+        if check:
+            con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (MB_RADIO_CHECK_KEY, json.dumps(check)))
+    con.execute("DELETE FROM cache WHERE source='MusicBrainz' AND kind='mbid'")
+    con.execute("DELETE FROM cache WHERE source LIKE 'ListenBrainz%' AND kind IN ('similar', 'top_tracks', 'hits')")
+    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (MB_NAMES_KEY,))
 
 
 MB_UNKNOWN_DAYS = 30   # "MusicBrainz doesn't know them" is rechecked after this, even on Permanent
@@ -3226,13 +3259,32 @@ def _musicbrainz_wait_turn():
         _mb_next_slot[0] = time.time() + MUSICBRAINZ_INTERVAL
 
 
-def _musicbrainz_query(name):
-    """Single MusicBrainz artist search for one name spelling. Returns an MBID or None."""
+MB_HITS = 25         # hits read for a name: the artist asked for is often not MusicBrainz's first (Lead Belly for "Belly")
+MB_SONGS = 3         # your own songs by an artist that ListenBrainz is asked about before the name alone is tried
+MB_NAMESAKES = 4     # artists of one name whose albums are held against the library, the most listened to first
+MB_CLEAR_WIN = 2     # owned albums one of them must lead by to count as the one you own (as DEEZER_CLEAR_WIN)
+MB_NAMES_KEY = "musicbrainz_names_checked"   # meta: the IDs kept by the old first-hit lookup cleared once (db())
+MB_RADIO_CHECK_KEY = "musicbrainz_radio_check"   # meta: {artist key: old ID} for Radio's genres, checked by name once
+
+
+def _mb_fold(name):
+    """
+    A name as MusicBrainz's answers are held against the one asked for (5 Dec 2026): case, accents, punctuation
+    and a leading The set aside, and & and + read as "and", so "Florence & The Machine" is "Florence + the
+    Machine", "T.Rex" is "T. Rex" and "The Eagles" is "Eagles". A name with no letters or digits keeps what it has.
+    """
+    s = strip_accents(normalise_punctuation(deinvert_the(name or ""))).lower()
+    s = re.sub(r"^the\s+", "", _JOINER.sub(" and ", s).strip())
+    return re.sub(r"[\W_]+", "", s) or s.strip()
+
+
+def _musicbrainz_get(path, params, name):
+    """One MusicBrainz answer as its JSON, or None when it couldn't be asked (busy three times over, no internet)."""
     for attempt in range(3):
+        _musicbrainz_wait_turn()   # MusicBrainz allows one request a second
         try:
-            r = requests.get("https://musicbrainz.org/ws/2/artist/",
-                             params={"query": f'artist:"{name}"', "fmt": "json", "limit": 1},
-                             headers={"User-Agent": USER_AGENT})
+            r = requests.get(f"https://musicbrainz.org/ws/2/{path}", timeout=20,
+                             params=dict(params, fmt="json"), headers={"User-Agent": USER_AGENT})
             if r.status_code == 503:
                 debug(f"MusicBrainz busy, retrying ({attempt + 1} of 3)")
                 time.sleep(2.0)
@@ -3241,14 +3293,117 @@ def _musicbrainz_query(name):
                 print("  " + t("Problem: MusicBrainz answered {status_code} for {name}.", status_code=r.status_code, name=name))
                 debug(f"MusicBrainz reply: {r.text[:200]}")
                 return None
-            artists = r.json().get("artists", [])
-            if not artists:
-                _mbid_confirmed_misses.add(name)   # MusicBrainz answered, and has nobody by this name
-            return artists[0]["id"] if artists else None
+            return r.json()
         except Exception as e:
             no_answer("MusicBrainz", "  " + t("Problem: MusicBrainz didn't answer for {name} ({e}).", name=name, e=e))
             return None
     return None
+
+
+def _musicbrainz_search(query, name):
+    """MusicBrainz's artists for a search, best first: [] when it has nobody, None when it couldn't be asked."""
+    data = _musicbrainz_get("artist/", {"query": query, "limit": MB_HITS}, name)
+    return None if data is None else (data.get("artists") or [])
+
+
+def _mb_by_song(name):
+    """
+    The MusicBrainz ID of an artist you own, from one of your own songs by them (5 Dec 2026): ListenBrainz's lookup
+    is asked for the artist and the song together, up to MB_SONGS songs, and the answer is taken when it is one
+    artist and carries the name asked. A song settles what a name can't: "Girls" is past MusicBrainz's first
+    twenty-five hits (Spice Girls, and twenty-two bands called The Girls), LUMP has fewer listens than a German
+    act called Lump, and "Rag 'n' Bone Man" by name is a Scottish punk act; each came back right from a song, as
+    did all eighteen owned artists tried. No waiting on MusicBrainz's one a second. None when you own nothing by
+    them, the library isn't loaded (never loaded for this) or no song is found.
+    """
+    import library
+    if not library._loaded_at:
+        return None
+    wanted = _mb_fold(name)
+    for title in library.artist_songs(name, MB_SONGS):
+        try:
+            r = requests.get(f"{LABS}/acr-lookup/json", headers={"User-Agent": USER_AGENT}, timeout=20,
+                             params={"artist_credit_name": name, "recording_name": title})
+            rows = _labs_rows(r.json()) if r.status_code == 200 else []
+        except Exception as e:
+            debug(f"ListenBrainz: no answer for {name} - {title} ({e})")
+            return None
+        for row in rows:
+            ids = row.get("artist_mbids") or []
+            if len(ids) == 1 and _mb_fold(row.get("artist_credit_name")) == wanted:
+                debug(f"MusicBrainz: {name} found by your copy of {title}")
+                return ids[0]
+    return None
+
+
+def _mb_listens(ids):
+    """{MusicBrainz ID: every listener's listens on ListenBrainz} for some artists, no token needed. {} if it won't say."""
+    try:
+        r = requests.post("https://api.listenbrainz.org/1/popularity/artist", timeout=20,
+                          json={"artist_mbids": list(ids)}, headers={"User-Agent": USER_AGENT})
+        rows = r.json() if r.status_code == 200 else []
+        return {x.get("artist_mbid"): int(x.get("total_listen_count") or 0) for x in rows if isinstance(x, dict)}
+    except Exception as e:
+        debug(f"ListenBrainz: no listens for namesakes ({e})")
+        return {}
+
+
+def _mb_albums(mbid, name):
+    """One MusicBrainz artist's albums and EPs as library.norm() titles (a hundred at most). Empty if it couldn't be asked."""
+    import library
+    data = _musicbrainz_get("release-group", {"artist": mbid, "type": "album|ep", "limit": 100}, name) or {}
+    return {library.norm(g.get("title") or "") for g in data.get("release-groups") or []} - {""}
+
+
+def _mb_namesake(name, named):
+    """
+    Of several MusicBrainz artists with the name asked for, the one whose albums you own (the rule Deezer's
+    same-name pages got on 2 Dec 2026): it must be the only one with any, or lead by MB_CLEAR_WIN. Else the most
+    listened to on ListenBrainz. Only reached when no song of yours settled it (_mb_by_song). 5 Dec 2026, on the
+    real library: Beck 18 albums against none for an anime band, a Danish rapper and a Mongolian singer; Naomi 3
+    for the German duo against none for eleven others; "The Eagles" 6 for Eagles, none for three small groups.
+    """
+    import library
+    heard = _mb_listens([h["id"] for h in named])
+    ranked = sorted(named, key=lambda h: -heard.get(h["id"], 0))   # MusicBrainz's own order among equals
+    owned = library.album_titles(name) if library._loaded_at else set()   # never loaded for this
+    if owned:
+        counts = sorted(((len(owned & _mb_albums(h["id"], name)), h) for h in ranked[:MB_NAMESAKES]),
+                        key=lambda c: -c[0])
+        debug(f"MusicBrainz: {len(named)} artists called {name}; albums you own: "
+              + ", ".join(f"{n} ({h.get('disambiguation') or h['id'][:8]})" for n, h in counts))
+        lead = counts[0][0] - counts[1][0]
+        if counts[0][0] and (lead >= MB_CLEAR_WIN or not counts[1][0]):
+            return counts[0][1]["id"]
+    return ranked[0]["id"]
+
+
+def _musicbrainz_lookup(name):
+    """
+    (MusicBrainz ID or None, whether MusicBrainz answered) for one name. Never a stranger (Ben, 5 Dec 2026: until
+    then the first hit was taken unread, so "Beck" was Rufus Beck, an audiobook reader, "Belly" Lead Belly and
+    "Whitney" Whitney Houston): only an artist whose own name is the name asked, with or without its The (the
+    band is "Eagles", "Small Faces", "Pentangle"); of several, _mb_namesake's. Failing that, the one artist who
+    answers to it as an alias or a sort-name ("Haircut 100" is Haircut One Hundred, "Wainwright, Rufus" a
+    sort-name); two who do are nobody, since a first name is an alias of many (Whitney, Carmen, Nelson).
+    """
+    q = re.sub(r'["\\]', " ", name).strip()
+    if not q:
+        return None, True
+    wanted = _mb_fold(name)
+    other = q[4:] if q.lower().startswith("the ") else "The " + q
+    hits = _musicbrainz_search(f'artist:"{q}" OR artist:"{other}"', name)
+    if hits is None:
+        return None, False
+    named = [h for h in hits if h.get("id") and _mb_fold(h.get("name")) == wanted]
+    if named:
+        return (named[0]["id"] if len(named) == 1 else _mb_namesake(name, named)), True
+    hits = _musicbrainz_search(f'alias:"{q}" OR sortname:"{q}"', name)
+    if hits is None:
+        return None, False
+    known_as = [h for h in hits if h.get("id") and wanted in
+                {_mb_fold(h.get("sort-name"))} | {_mb_fold(a.get("name")) for a in h.get("aliases") or []}]
+    return (known_as[0]["id"] if len(known_as) == 1 else None), True
 
 
 def title_folded(title):
@@ -3291,29 +3446,36 @@ def musicbrainz_recording_id(artist, track):
 
 def musicbrainz_artist_id(artist_name):
     """
-    Resolves an artist name to a MusicBrainz ID. Tries the name as given, then
-    the de-inverted form ('Isley Brothers, The' -> 'The Isley Brothers'), since
-    libraries often store the sort-name form that MusicBrainz doesn't match.
-    MusicBrainz asks for 1 req/sec.
+    Resolves an artist name to a MusicBrainz ID, or None. Asked as the world spells it ('Isley Brothers, The' is
+    'The Isley Brothers': a library's sort-name form finds strangers, 'Who, The' a band called Who The Bitch).
+    An artist you own is found by one of your songs (_mb_by_song); anyone else by name, and only an artist of
+    that name is taken (_musicbrainz_lookup). A joint credit MusicBrainz doesn't hold as an artist ('Neil Young
+    & Crazy Horse', 'Brian Eno & David Byrne') is its first-named act. MusicBrainz asks for one request a
+    second; a name costs one, a second when nobody has it as their name, and a song costs none.
     """
     load_known_mbids()   # IDs saved by earlier sessions, read once
-    known = artist_key(artist_name)   # so "The xx" and "The XX" share one saved ID
+    known = mbid_key(artist_name)
     if known in _mbid_cache:
         return _mbid_cache[known]
-    candidates = [artist_name]
-    deinverted = deinvert_the(artist_name)
-    if deinverted != artist_name:
-        candidates.append(deinverted)
-    mbid = None
-    for name in candidates:
-        _musicbrainz_wait_turn()   # MusicBrainz allows one request a second
-        mbid = _musicbrainz_query(name)
-        if mbid:
-            break
+    name = deinvert_the(artist_name or "")
+    mbid, answered = _mb_by_song(name), True
+    if not mbid:
+        mbid, answered = _musicbrainz_lookup(name)
+    first = primary_artist(name) if answered and not mbid else None
+    if first:
+        mbid = musicbrainz_artist_id(first)
+        answered = bool(mbid) or first in _mbid_confirmed_misses
     _mbid_cache[known] = mbid
-    if mbid or all(c in _mbid_confirmed_misses for c in candidates):
+    if mbid or answered:
+        if not mbid:
+            _mbid_confirmed_misses.add(artist_name)   # MusicBrainz answered, and has nobody by this name
         _mbid_pending[known] = mbid   # a failed lookup (MusicBrainz busy, no internet) is never saved
     return mbid
+
+
+def mbid_key(name):
+    """The name a MusicBrainz ID is kept under: "The xx" and "The XX" share one, and so do "Who, The" and "The Who"."""
+    return artist_key(deinvert_the(name or ""))
 
 
 def listenbrainz_similar(artist_name, limit=20, algorithm=None):

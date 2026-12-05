@@ -81,8 +81,10 @@ def test_radios_that_differ_are_made_one_set_once(app):
     assert not printed, "said once"
 
 
-def test_the_count_asked_for_sets_how_many_stations(app, radio):
-    play_counts(app, EVERYONE)
+def test_the_count_asked_for_sets_how_many_stations(app, radio, monkeypatch):
+    import fakes
+    monkeypatch.delitem(fakes.TAGS, "the kinks")   # no genres, so with Jimi Hendrix their own Genre tag makes a third
+    play_counts(app, EVERYONE)                     # station (until 5 Dec 2026 "Kinks, The" got none by a lookup fault)
     radio.set_row(count=2)
     radio.analyse(app.Lines())
     assert len(radio.lanes()) == 2

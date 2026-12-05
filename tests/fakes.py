@@ -413,12 +413,17 @@ class FakeWeb:
         self.latest_release = None      # GitHub's latest release, e.g. {"tag_name": "v9.9.9", "html_url": ...}
         self.releases = None            # GitHub's whole list of releases; None: just latest_release, if any
         self.unknown = set()            # artist names every service treats as unknown (joint credits)
+        self.unknown_to_musicbrainz = set()   # names of the fake's own artists MusicBrainz's search doesn't find
         self.plays = {}                 # artist -> Last.fm plays and ListenBrainz listens for its top tracks, in order (else even)
         self.acr_miss = set()           # (artist, title) ListenBrainz's own lookup can't find
         self.discography = {}           # artist -> [(album, release date, record type, [track titles])] on Deezer
         self.lastfm_refuses = None      # Last.fm's error code for every call: 33 (Pro Required), 10 (Invalid API key)
         self.namesakes = {}             # artist -> more Deezer pages of the same name: [{"id", "fans", "top": titles,
                                         # "albums": titles, "related": names}], found beside the fake's own page
+        self.mb = {}                    # name in lower case -> MusicBrainz's other artists for a search of it, in
+                                        # order and ahead of the fake's own: [{"id", "name", "aliases": names,
+                                        # "sort-name", "albums": titles, "listens": on ListenBrainz}]
+        self.song_ids = {}              # artist in lower case -> the MusicBrainz ID ListenBrainz gives for a song of theirs
         self.radio = {}                 # artist -> its Deezer radio, a list of (artist, title) per asking (the last
                                         # one repeats); an artist not here gets a radio made from the fake's own lists
         self.tidal_login = {"challenge": None, "code": "good-code", "refresh": "fake-refresh",
@@ -430,6 +435,12 @@ class FakeWeb:
                 lib_artists.append(a)
         self.lib_artists = lib_artists
         self.artists = [SOURCE_NAME.get(a, a) for a in lib_artists] + NOT_IN_LIBRARY
+
+    @staticmethod
+    def _mb_hit(entry):
+        return {"id": entry["id"], "name": entry["name"], "sort-name": entry.get("sort-name", entry["name"]),
+                "aliases": [{"name": x} for x in entry.get("aliases", [])], "score": 100,
+                "disambiguation": entry.get("note", "")}
 
     def similar_artists(self, artist):
         others = [a for a in self.artists if a.lower() != artist.lower()]
@@ -556,10 +567,27 @@ class FakeWeb:
                 return Resp(data={"recordings": [{"id": f"rec:{a}|{t}", "title": t,
                                                   "artist-credit": [{"name": a, "joinphrase": ""}]}]
                                   if known else []})
-            if path.startswith("/ws/2/artist"):
-                name = re.sub(r'^artist:"|"$', "", params.get("query", ""))
-                known = any(name.lower() == a.lower() for a in self.artists) or name in self.lib_artists
-                return Resp(data={"artists": [{"id": "mbid:" + name.lower()}] if known and not empty else []})
+            if path.startswith("/ws/2/artist"):   # the first hit is not always the artist asked for (5 Dec 2026)
+                query = params.get("query", "")
+                asked = re.findall(r'(artist|alias|sortname):"([^"]*)"', query)
+                names = [n for field, n in asked if field == "artist"]
+                hits = []
+                for n in names[:1]:
+                    hits += [self._mb_hit(e) for e in self.mb.get(n.lower(), [])]
+                for n in names:   # the fake's own artists: one each, under the name as the sources spell it
+                    own = next((a for a in self.artists + self.lib_artists if a.lower() == n.lower()), None)
+                    if own and n not in self.unknown_to_musicbrainz:
+                        hits.append({"id": "mbid:" + own.lower(), "name": own, "sort-name": own, "score": 100})
+                for field, n in asked:
+                    if field in ("alias", "sortname"):
+                        hits += [self._mb_hit(e) for es in self.mb.values() for e in es
+                                 if n.lower() in [x.lower() for x in e.get("aliases", []) + [e.get("sort-name", "")]]]
+                seen = set()
+                hits = [h for h in hits if not (h["id"] in seen or seen.add(h["id"]))]
+                return Resp(data={"artists": [] if empty else hits[:int(params.get("limit", 25))]})
+            if path.startswith("/ws/2/release-group"):
+                entry = next((e for es in self.mb.values() for e in es if e["id"] == params.get("artist")), {})
+                return Resp(data={"release-groups": [] if empty else [{"title": x} for x in entry.get("albums", [])]})
             return Resp(data={})
         if service == "listenbrainz":
             if path == "/similar-artists/json":
@@ -581,10 +609,16 @@ class FakeWeb:
                         dict({"artist_mbid": mbid, "count": w, "tag": g},
                              **({} if g in NOT_A_GENRE else {"genre_mbid": "genre:" + g})) for g, w in tags]}})
                 return Resp(data=rows)
+            if path == "/1/popularity/artist":   # every listener's listens, for telling namesakes apart
+                heard = {e["id"]: e.get("listens", 0) for es in self.mb.values() for e in es}
+                return Resp(data=[] if empty else [{"artist_mbid": i, "total_listen_count": heard.get(i, 0)}
+                                                   for i in (body or {}).get("artist_mbids", [])])
             if path == "/acr-lookup/json":
                 a, t = params.get("artist_credit_name", ""), params.get("recording_name", "")
                 miss = empty or (a, t) in self.acr_miss or a in self.unknown
-                return Resp(data=[] if miss else [{"recording_mbid": f"rec:{a}|{t}"}])
+                who = self.song_ids.get(a.lower(), "mbid:" + a.lower())
+                return Resp(data=[] if miss else [{"recording_mbid": f"rec:{a}|{t}", "artist_credit_name": a,
+                                                   "artist_mbids": [who]}])
             if path == "/similar-recordings/json":
                 a, t = body[0]["recording_mbids"][0][4:].split("|", 1)
                 pairs = [] if empty else self.similar_tracks(a, t)[::-1]

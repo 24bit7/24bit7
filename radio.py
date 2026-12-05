@@ -433,7 +433,45 @@ def _spellings(cache):
 def _known_mbid(name):
     """The artist's MusicBrainz ID if it's already kept (no waiting on MusicBrainz), else None."""
     engine.load_known_mbids()
-    return engine._mbid_cache.get(engine.artist_key(name))
+    return engine._mbid_cache.get(engine.mbid_key(name))
+
+
+def check_kept_names():
+    """
+    Once after the upgrade of 5 Dec 2026 (engine._forget_first_hit_ids): the MusicBrainz IDs the old lookup kept
+    for artists whose genres Radio holds are read back by name, from ListenBrainz and a batch at a time, and an
+    artist whose ID turns out to be someone else's ("Beck" was Rufus Beck, "Belly" Lead Belly) loses its kept
+    genres, to be asked for again. Everyone else's stay, Last.fm's among them, so stations don't move. Returns
+    the artist keys dropped; if ListenBrainz can't be asked, what's left waits for next time.
+    """
+    check = _meta(engine.MB_RADIO_CHECK_KEY, None)
+    if not check:
+        return []
+    dropped, left = [], dict(check)
+    ids = sorted(set(check.values()))
+    for start in range(0, len(ids), METADATA_BATCH):
+        batch = ids[start:start + METADATA_BATCH]
+        try:
+            r = requests.get(METADATA_URL, params={"artist_mbids": ",".join(batch)},
+                             headers={"User-Agent": engine.USER_AGENT}, timeout=20)
+            rows = r.json() if r.status_code == 200 else None
+        except Exception as e:
+            engine.debug(f"Radio: kept MusicBrainz IDs not checked ({e})")
+            rows = None
+        if not isinstance(rows, list):
+            break
+        named = {row.get("artist_mbid") or row.get("mbid"): row.get("name") for row in rows}
+        for a, mbid in check.items():
+            if mbid in batch:
+                left.pop(a, None)
+                if engine._mb_fold(named.get(mbid) or "") != engine._mb_fold(a):
+                    dropped.append(a)
+    if dropped:
+        kept = _meta(TAGS_KEY, {})
+        _set_meta(TAGS_KEY, {a: tags for a, tags in kept.items() if a not in dropped})
+        engine.debug(f"Radio: genres kept from another artist's MusicBrainz ID dropped for {', '.join(sorted(dropped))}")
+    _set_meta(engine.MB_RADIO_CHECK_KEY, left)
+    return dropped
 
 
 def fetch_tags(pairs, cache, known_only=False, cancelled=None, progress=None):
@@ -489,7 +527,10 @@ def artist_tags(names, report, cache=None):
     {artist key: [(genre, weight)]} for the artists not already kept, from MusicBrainz (Last.fm's until December
     2026, whose kept answers stay). Kept between analyses, so a Re-analyse only asks about new artists.
     """
+    gone = check_kept_names()   # once after the upgrade: genres kept from a stranger's ID are asked for again
     cache = dict(_meta(TAGS_KEY, {})) if cache is None else cache
+    for a in gone:
+        cache.pop(a, None)
     todo = [(a, n) for a, n in names if a not in cache]
     if not todo:
         return cache

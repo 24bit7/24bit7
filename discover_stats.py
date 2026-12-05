@@ -328,6 +328,7 @@ def fetch_tags(names, cancelled=lambda: False):
     """
     import radio
     with _fetch_lock:
+        radio.check_kept_names()   # once after the upgrade of 5 Dec 2026
         cache = tag_cache()
         todo, seen = [], set()
         for n in names:

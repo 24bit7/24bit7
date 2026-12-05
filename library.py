@@ -947,6 +947,21 @@ def album_titles(artist):
                 if row.get("Album") and target in [norm(a) for a in (row.get("Artist") or "").split(";")]}
 
 
+def artist_songs(artist, most=3):
+    """
+    Up to `most` of your own songs credited to exactly this artist, for asking a source who the artist is
+    (engine._mb_by_song, 5 Dec 2026). Plain titles only (brackets and dashes mark versions), those of two to
+    five words first, since a one-word title is anyone's ("Intro", "Home"); in title order, so the choice is the
+    same every time.
+    """
+    ensure_loaded()
+    _stamp, by, _words = _credit_index()
+    with _lock:
+        titles = {str((_by_key.get(k) or {}).get("Name") or "").strip() for k in by.get(norm(artist), ())}
+    plain = [x for x in titles if x and not re.search(r"[()\[\]]| - ", x)]
+    return sorted(plain, key=lambda x: (not 2 <= len(x.split()) <= 5, x.lower()))[:most]
+
+
 def artist_tracks(heard):
     """
     Every track by the closest artist: tagged as the artist (multi-artist tags
