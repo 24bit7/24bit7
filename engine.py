@@ -1386,6 +1386,11 @@ def db():
                     con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('radio_tags_empties_cleared', '1')")
                 if not con.execute("SELECT 1 FROM meta WHERE key=?", (MB_NAMES_KEY,)).fetchone():
                     _forget_first_hit_ids(con)
+                if not con.execute("SELECT 1 FROM meta WHERE key=?", (TIDAL_PAGES_KEY,)).fetchone():
+                    # Tidal now picks the artist whose songs you own (6 Dec 2026): lists kept from a namesake
+                    # (Pitch Black's were a hip-hop group's) would otherwise stay, so they're asked for afresh once
+                    con.execute("DELETE FROM cache WHERE lower(source)='tidal' AND kind IN ('similar', 'top_tracks')")
+                    con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, '1')", (TIDAL_PAGES_KEY,))
                 con.commit()
                 _db = con
                 import_legacy_csv()
@@ -4792,7 +4797,7 @@ def tidal_ids(path, want, kind=None, params=None):
     return out[:want]
 
 
-def tidal_search_ids(query, kind):
+def tidal_search_ids(query, kind, most=10):
     """Search result ids of one kind (tracks or artists), best first."""
     data = tidal_get("/searchResults", {"filter[query]": query, "include": kind})
     items = _tidal_items(data)
@@ -4804,8 +4809,8 @@ def tidal_search_ids(query, kind):
         links = rel.get("links") or {}
         link = links.get("related") or links.get("self")
         if link:
-            ids = tidal_ids(link, 10, kind=kind)
-    return ids[:10]
+            ids = tidal_ids(link, most, kind=kind)
+    return ids[:most]
 
 
 def tidal_track_details(ids):
@@ -4824,13 +4829,19 @@ def tidal_track_details(ids):
     return [found[i] for i in ids if i in found and found[i][1] and found[i][2]]
 
 
-def tidal_artist_names(ids):
-    """Artist ids -> names, in the order given."""
+def _tidal_names_by_id(ids):
+    """Artist ids -> {id: name}."""
     names = {}
     for i in range(0, len(ids), 20):
         data = tidal_get("/artists", {"filter[id]": ",".join(ids[i:i + 20])})
         for a in _tidal_items(data):
             names[a["id"]] = (a.get("attributes") or {}).get("name", "")
+    return names
+
+
+def tidal_artist_names(ids):
+    """Artist ids -> names, in the order given."""
+    names = _tidal_names_by_id(ids)
     return [names[i] for i in ids if names.get(i)]
 
 
@@ -4954,14 +4965,82 @@ def near_title(a, b):
     return difflib.SequenceMatcher(None, x, y).ratio() >= NEAR_TITLE
 
 
-def tidal_artist_id(name):
-    """Tidal's id for an artist whose name matches; the best-known first."""
-    ids = tidal_search_ids(name, "artists")
-    want = artist_key(name)
-    for aid, found in zip(ids, tidal_artist_names(ids)):
-        if artist_key(found) == want:
-            return aid
+TIDAL_PAGES_KEY = "tidal_artists_by_library"   # meta: Tidal's kept lists cleared once for the rule below (db())
+TIDAL_SEARCH = 20       # artists read from a search: the second Pitch Black is Tidal's fourteenth hit, past the old ten
+TIDAL_NAMESAKES = 5     # same-name artists looked into at most, in Tidal's order: each costs two or three calls
+TIDAL_ALBUM_PAGES = 3   # pages of an artist's albums read (twenty a page, singles among them)
+
+
+def _tidal_owned_songs(artist_name, aid):
+    """How many of one Tidal artist's top twenty tracks are in the library under this name."""
+    import library
+    ids = tidal_ids(f"/artists/{aid}/relationships/tracks", 20, kind="tracks", params={"collapseBy": "FINGERPRINT"})
+    titles = {clean_name(title): title for _, _, title, _ in tidal_track_details(ids)} if ids else {}
+    return sum(1 for title in titles.values() if library.find_track_key(artist_name, title))
+
+
+def _tidal_owned_albums(artist_name, aid):
+    """How many of one Tidal artist's albums are in the library under this name, by title."""
+    import library
+    owned, found = library.album_titles(artist_name), set()
+    url, params, pages = f"/artists/{aid}/relationships/albums", {"include": "albums"}, 0
+    while url and owned and pages < TIDAL_ALBUM_PAGES:
+        data = tidal_get(url, params)
+        found |= {library.norm((x.get("attributes") or {}).get("title") or "")
+                  for x in data.get("included") or [] if x.get("type") == "albums"}
+        nxt = (data.get("links") or {}).get("next")
+        # Tidal's next link drops the include, so it's put back
+        url = nxt + ("&" if "?" in nxt else "?") + "include=albums" if nxt and "include=" not in nxt else nxt
+        params, pages = {}, pages + 1
+    return len(found & owned)
+
+
+def _tidal_by_library(artist_name, ids):
+    """
+    Of several Tidal artists of one name, the one whose songs you own (Ben, 6 Dec 2026, Deezer's rule of
+    2 Dec): top tracks first, owned albums second, and it has to lead clearly (DEEZER_CLEAR_WIN). None when
+    nobody does, or nothing is owned, and Tidal's first hit stands as before. The albums are only asked
+    for when the songs don't settle it, as Tidal answers about two requests a second.
+    """
+    for count in (_tidal_owned_songs, _tidal_owned_albums):
+        try:
+            counts = sorted(((count(artist_name, aid), -n, aid) for n, aid in enumerate(ids)), reverse=True)
+        except Exception as e:
+            debug(f"Tidal: couldn't tell the artists called {artist_name} apart ({e})")
+            return None
+        debug(f"Tidal: {len(ids)} artists called {artist_name}, owned by {count.__name__[13:]}: "
+              f"{[(aid, owned) for owned, _, aid in counts]}")
+        if counts[0][0] and counts[0][0] - counts[1][0] >= DEEZER_CLEAR_WIN:
+            return counts[0][2]
     return None
+
+
+def tidal_artist_id(name):
+    """
+    Tidal's id for an artist whose name matches. Of several of the name, the one whose songs you own
+    (_tidal_by_library), else Tidal's first hit. Kept once found, so it's looked up once and not at every
+    build; a choice among several is only kept when the library was there to make it.
+    """
+    import library
+    want = artist_key(name)
+    hit = cache_get("Tidal", "artist_id", want)
+    if hit:
+        return hit[0]
+    ids = tidal_search_ids(name, "artists", most=TIDAL_SEARCH)
+    names = _tidal_names_by_id(ids) if ids else {}
+    same = [aid for aid in ids if names.get(aid) and artist_key(names[aid]) == want]
+    if not same:
+        return None
+    chosen, sure = same[0], True
+    if len(same) > 1:
+        sure = bool(library._loaded_at)   # only with the library to hand: never loaded for this
+        owned = _tidal_by_library(name, same[:TIDAL_NAMESAKES]) if sure else None
+        chosen = owned or same[0]
+        debug(f"Tidal: using artist {chosen} for {name}"
+              f"{', the one whose songs you own' if owned else ', the first of ' + str(len(same)) + ' of that name'}")
+    if sure:
+        cache_put("Tidal", "artist_id", want, [chosen])
+    return chosen
 
 
 def tidal_similar_tracks(artist, track, limit=None):

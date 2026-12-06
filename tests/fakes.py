@@ -426,6 +426,8 @@ class FakeWeb:
         self.song_ids = {}              # artist in lower case -> the MusicBrainz ID ListenBrainz gives for a song of theirs
         self.radio = {}                 # artist -> its Deezer radio, a list of (artist, title) per asking (the last
                                         # one repeats); an artist not here gets a radio made from the fake's own lists
+        self.tidal_namesakes = {}       # artist -> more Tidal artists of the same name: [{"top": titles, "albums":
+                                        # titles, "similar": names, "first": True to be found ahead of the fake's own}]
         self.tidal_login = {"challenge": None, "code": "good-code", "refresh": "fake-refresh",
                             "refresh_ok": True}   # the fake Tidal account sign-in
         lib_artists = []
@@ -678,6 +680,11 @@ class FakeWeb:
                             ids = [self._tidal_id("tracks", (a, t, "Live")), self._tidal_id("tracks", (a, t, ""))]
             elif not empty and kind == "artists":
                 ids = [self._tidal_id("artists", a) for a in self.artists if a.lower() == q.lower()]
+                for name, others in self.tidal_namesakes.items():
+                    if name.lower() == q.lower():
+                        for n, other in enumerate(others):
+                            i = self._tidal_id("artists", ("namesake", name, n))
+                            ids = [i] + ids if other.get("first") else ids + [i]
             included = [{"id": i, "type": "tracks", "attributes": {"title": self._tidal_get("tracks", i)[1],
                                                                    "version": self._tidal_get("tracks", i)[2] or None}}
                         for i in ids] if kind == "tracks" else []   # titles come with the reply; artists don't
@@ -695,7 +702,7 @@ class FakeWeb:
             return Resp(data={"data": data, "included": included})
         if path == "/v2/artists":
             return Resp(data={"data": [{"id": i, "type": "artists",
-                                        "attributes": {"name": self._tidal_get("artists", i)}}
+                                        "attributes": {"name": self._tidal_name(i)}}
                                        for i in params.get("filter[id]", "").split(",")]})
         m = re.match(r"/v2/tracks/(\d+)/relationships/similarTracks", path)
         if m:
@@ -706,8 +713,8 @@ class FakeWeb:
         if m:   # an artist's tracks, most popular first; refused without collapseBy, as the real one is
             if not params.get("collapseBy") and "collapseBy=" not in path:
                 return Resp(400, data={"errors": [{"code": "MISSING_REQUIRED_PARAMETER"}]})
-            a = self._tidal_get("artists", m.group(1))
-            titles = [] if empty else self.top_tracks(a)
+            a, other = self._tidal_name(m.group(1)), self._tidal_namesake(m.group(1))
+            titles = [] if empty else self.top_tracks(a) if other is None else list(other.get("top", []))
             ids = []
             for i, t in enumerate(titles):
                 ids.append(self._tidal_id("tracks", (a, t, "")))
@@ -716,11 +723,32 @@ class FakeWeb:
             return self._tidal_page("tracks", ids, path, params)
         m = re.match(r"/v2/artists/(\d+)/relationships/similarArtists", path)
         if m:
-            names = [] if empty else self.similar_artists(self._tidal_get("artists", m.group(1)))
+            other = self._tidal_namesake(m.group(1))
+            names = [] if empty else (self.similar_artists(self._tidal_name(m.group(1))) if other is None
+                                      else list(other.get("similar", [])))
             return self._tidal_page("artists", [self._tidal_id("artists", n) for n in names], path, params)
+        m = re.match(r"/v2/artists/(\d+)/relationships/albums", path)
+        if m:   # an artist's albums, their titles sent along when asked for with include=albums
+            a, other = self._tidal_name(m.group(1)), self._tidal_namesake(m.group(1))
+            tagged = next((x for x in self.lib_artists if SOURCE_NAME.get(x, x).lower() == a.lower()), None)
+            titles = list(other.get("albums", [])) if other is not None else list(dict.fromkeys(
+                r["Album"] for r in self.j.tracks if tagged and r["Album Artist (auto)"] == tagged and r.get("Album")))
+            titles = [] if empty else titles
+            return Resp(data={"data": [{"id": f"al{n}", "type": "albums"} for n in range(len(titles))], "links": {},
+                              "included": [{"id": f"al{n}", "type": "albums", "attributes": {"title": x}}
+                                           for n, x in enumerate(titles)] if "albums" in params.get("include", "") else []})
         if path.startswith("/v2/playlists"):
             return self._tidal_playlists(method, path[3:], params, body or {})
         return Resp(404, "not faked")
+
+    def _tidal_namesake(self, ident):
+        """The namesake behind a fake Tidal artist id, or None for one of the fake's own artists."""
+        value = self._tidal_get("artists", ident)
+        return self.tidal_namesakes[value[1]][value[2]] if isinstance(value, tuple) else None
+
+    def _tidal_name(self, ident):
+        value = self._tidal_get("artists", ident)
+        return value[1] if isinstance(value, tuple) else value
 
     # --- the signed-in user's own Tidal playlists ------------------------------------
 
