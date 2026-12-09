@@ -29,6 +29,7 @@ PORT = 52181
 CODE_HEADER = "X-24bit7-Code"
 MOST_BODY = 20000
 RESULTS = 6          # search results of each kind
+VARIOUS = ("various artists", "various", "va")
 STATUS = {"line": ""}   # the last thing a phone's build said, for the page's status line
 _server = None
 _lock = threading.Lock()
@@ -168,7 +169,10 @@ def search(text):
     library.ensure_loaded()
     found = library.find_items(text, limit=RESULTS)
     out = [{"k": "artist", "n": a} for a in found["artists"]]
-    out += [{"k": "track", "n": n, "by": by, "id": key} for n, by, key in found["tracks"]]
+    for n, by, key in found["tracks"]:
+        if by.strip().lower() in VARIOUS and " - " in n:   # a compilation's "Massive Attack - Angel"
+            by, n = (part.strip() for part in n.split(" - ", 1))
+        out.append({"k": "track", "n": n, "by": by, "id": key})
     out += [{"k": "album", "n": a, "by": by} for a, by in found["albums"]]
     low = (text or "").strip().lower()
     if len(low) >= 2:

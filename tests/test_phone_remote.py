@@ -89,6 +89,15 @@ def test_search_finds_what_you_own(phone):
     assert status == 200 and "artist" in kinds, found
 
 
+def test_a_compilation_track_names_its_own_artist(phone, monkeypatch):
+    app, remote, _ask, _run, _jobs = phone
+    import library
+    monkeypatch.setattr(library, "find_items", lambda text, limit=6: {
+        "artists": [], "albums": [], "tracks": [("Massive Attack - Angel", "Various Artists", "77")]})
+    hit = next(r for r in remote.search("angel") if r["k"] == "track")
+    assert (hit["n"], hit["by"]) == ("Angel", "Massive Attack"), "not seeded from Various Artists"
+
+
 def standard(app, kind):
     import buttons
     return buttons.standard(kind)
