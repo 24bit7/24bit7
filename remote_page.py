@@ -26,7 +26,7 @@ TEXTS = {
     "wrongCode": N_("That code isn't right."), "away": N_("Can't reach 24bit7. Is it running, and is this phone on "
                                                          "the home WiFi?"),
     "noStations": N_("Radio has no stations yet. Press Radio once on the PC."), "ready": N_("Ready."),
-    "noResults": N_("Nothing you own matches that."),
+    "noResults": N_("Nothing you own matches that."), "saveAs": N_("Save: {what}"),
 }
 
 ACCENTS = ("", "#5aa9ff", "#f0b429", "#f28c28", "#a78bfa", "#d5dbd8")   # "" is 24bit7's own
@@ -92,6 +92,7 @@ button{font:inherit;cursor:pointer}
 .sw button.on{outline-color:var(--ink)}
 #status{color:var(--dim);font-size:13px;padding:4px 4px 0;min-height:20px}
 .go{background:var(--accent);color:#111;border:0;border-radius:8px;padding:10px;font-weight:700;flex:1}
+.btn.picked{background:color-mix(in srgb,currentColor 22%,transparent)}
 </style></head><body>
 <h1>24bit7</h1>
 <div id="codeCard" class="card" hidden>
@@ -134,6 +135,7 @@ button{font:inherit;cursor:pointer}
     <div class="lab" id="lSend"></div>
     <select id="out"></select>
     <div class="note" id="outNote"></div>
+    <div class="row" id="saveRow" hidden><button class="go" id="saveGo"></button></div>
   </div>
   <div id="status"></div>
 </div>
@@ -142,7 +144,7 @@ const W=__WORDS__, OWN="__ACCENT__", ACCENTS=__ACCENTS__;
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem("24bit7."+k);return v===null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem("24bit7."+k,JSON.stringify(v))}catch(e){}}};
-let S={zones:[],buttons:[]}, seed=null, mode="pn", extra=null;
+let S={zones:[],buttons:[]}, seed=null, mode="pn", extra=null, pending=null, pressed=null;
 const say=l=>{$("status").textContent=l||""};
 async function api(path,body){
   const opts={headers:{"X-24bit7-Code":store.get("code","")}};
@@ -186,7 +188,12 @@ async function refresh(first){
 }
 $("zone").onchange=()=>{store.set("zone",$("zone").value);refresh(false)};
 function outNote(){$("outNote").textContent=$("out").value==="save"?W.saveNote:W.zoneNote}
-$("out").onchange=()=>{store.set("out",$("out").value);outNote()};
+$("out").onchange=()=>{store.set("out",$("out").value);outNote();unpick()};
+// Send To on Save Playlist to JRiver: a button is picked, not run, and Save under Send To does it (Ben, 9 Dec 2026)
+function unpick(){pending=null;$("saveRow").hidden=true;document.querySelectorAll(".btn.picked").forEach(b=>b.classList.remove("picked"))}
+function pick(path,b,what){unpick();pending={path,b};if(pressed)pressed.classList.add("picked");
+  $("saveGo").textContent=W.saveAs.replace("{what}",what);$("saveRow").hidden=false}
+$("saveGo").onclick=()=>{if(!pending)return;const p=pending;unpick();send(p.path,p.b,null)};
 $("stop").onclick=async()=>{const r=await api("/api/control",{zone:$("zone").value,action:"stop"});say(r.line);refresh(false)};
 $("skip").onclick=async()=>{const r=await api("/api/control",{zone:$("zone").value,action:"skip"});say(r.line);setTimeout(()=>refresh(false),800)};
 function setMode(m){mode=m;$("segPn").classList.toggle("on",m==="pn");$("segSearch").classList.toggle("on",m==="search");
@@ -228,20 +235,23 @@ function accent(hex){document.documentElement.style.setProperty("--accent",hex||
 ACCENTS.forEach(hex=>{const b=document.createElement("button");b.dataset.hex=hex;b.style.background=hex||OWN;
   b.onclick=()=>accent(hex);$("sw").appendChild(b)});
 function drawSix(){
-  const six=$("six");six.innerHTML="";const album=seed&&(seed.k==="album"||seed.k==="playlist");
+  unpick();const six=$("six");six.innerHTML="";const album=seed&&(seed.k==="album"||seed.k==="playlist");
   if(album){[["play",false],["embellish",true]].forEach(([k,emb])=>{const b=document.createElement("button");
-      b.className="btn";b.textContent=W[k];b.onclick=()=>send("/api/play",{seed,embellish:emb});six.appendChild(b)});
+      b.className="btn";b.textContent=W[k];b.onclick=()=>{pressed=b;send("/api/play",{seed,embellish:emb},emb?W[k]+" · "+seed.n:seed.n)};six.appendChild(b)});
     $("extra").hidden=true;return}
   picks().forEach(B=>{const b=document.createElement("button");b.className="btn"+(B.ai?" ai":"");
     let why="";
     if(B.needs!=="none"){if(mode==="search"&&!seed)why=W.searchFirst;else if(B.needs==="track"&&seed&&seed.k!=="track")why=W.needsTrack;}
     if(mode==="pn"&&B.needs!=="none")b.classList.add("seedy");
     b.disabled=!!why;b.textContent=B.name;if(why){const s=document.createElement("small");s.textContent=why;b.appendChild(s)}
-    b.onclick=()=>press(B);six.appendChild(b)});
+    b.onclick=()=>{pressed=b;press(B)};six.appendChild(b)});
 }
 function body(B,more){return Object.assign({button:B.id,seed:mode==="pn"?null:seed,zone:$("zone").value,
   send:$("out").value==="save"?"":$("out").value},more||{})}
-async function send(path,b){if(!b.send&&b.send!=="")b.send=$("out").value==="save"?"":$("out").value;
+function named(B,more){return [B.name,more,B.needs==="none"?"":(mode==="pn"?W.playing:seed&&seed.n)].filter(Boolean).join(" · ")}
+async function send(path,b,what){
+  if(what!=null&&$("out").value==="save"){pick(path,b,what);return}
+  if(!b.send&&b.send!=="")b.send=$("out").value==="save"?"":$("out").value;
   b.zone=$("zone").value;const r=await api(path,b);say(r.line);setTimeout(()=>refresh(false),1500)}
 async function press(B){
   const box=$("extra");
@@ -249,14 +259,14 @@ async function press(B){
     if(!r.stations.length){box.textContent=W.noStations;return}
     const l=document.createElement("div");l.className="lab";l.textContent=W.station;box.appendChild(l);
     r.stations.forEach(st=>{const d=document.createElement("div");d.className="hit";d.textContent=st.n;
-      d.onclick=()=>{box.hidden=true;send("/api/run",body(B,{station:st.id}))};box.appendChild(d)});return}
+      d.onclick=()=>{box.hidden=true;send("/api/run",body(B,{station:st.id}),named(B,st.n))};box.appendChild(d)});return}
   if(B.ai){box.innerHTML="";box.hidden=false;const l=document.createElement("div");l.className="lab";l.textContent=W.describe;
     const ta=document.createElement("textarea");ta.rows=3;const row=document.createElement("div");row.className="row";
     const go=document.createElement("button");go.className="go";go.textContent=W.go;
     const no=document.createElement("button");no.className="small";no.textContent=W.cancel;
-    go.onclick=()=>{box.hidden=true;send("/api/run",body(B,{prompt:ta.value}))};no.onclick=()=>{box.hidden=true};
+    go.onclick=()=>{box.hidden=true;send("/api/run",body(B,{prompt:ta.value}),named(B,ta.value.trim().slice(0,40)))};no.onclick=()=>{box.hidden=true};
     row.append(go,no);box.append(l,ta,row);ta.focus();return}
-  box.hidden=true;send("/api/run",body(B));
+  box.hidden=true;send("/api/run",body(B),named(B));
 }
 start();
 </script></body></html>"""

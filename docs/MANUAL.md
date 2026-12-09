@@ -677,8 +677,18 @@ A page on your phone for the playlists you've set up in 24bit7, on the home WiFi
 - **Playing Now**: a zone list, what's playing there, **Stop** and **Skip Track**.
 - **Seed**: **Playing Now** builds from the track playing in the zone above, and the buttons show in teal; **Search** looks through your library for an artist, track, album or playlist. Until a result is picked, the buttons that need a seed are greyed with "search first".
 - **Your Buttons**: up to six of your playlists. The cog at the right lists every playlist set up in 24bit7: tick the six you want. **Columns** (One or Two) and **Accent Colour** are there too. Each phone keeps its own choice. A track or Playing Now lights every button; an artist lights all but Track Matching; an album or playlist gives **Play** and **Play & Embellish**. Radio opens its stations, and AI Playlist asks for a description.
-- **Send To**: a zone, where the playlist plays as a build from the Play tab does (in a zone that's playing, after the song playing now), or **Save Playlist to JRiver**, which plays nowhere and saves it in Playlists > 24bit7 Recent (see [Recent Playlists](#other)), ready for JRemote or Panel.
+- **Send To**: a zone, where the playlist plays as a build from the Play tab does (in a zone that's playing, after the song playing now), or **Save Playlist to JRiver**, which plays nowhere and saves it in Playlists > 24bit7 Recent (see [Recent Playlists](#other)), ready for JRemote or Panel. With Save Playlist to JRiver chosen, tapping a button picks it, and a **Save** button underneath says what it will save; tap it to build and save. An album or playlist from Search is saved as it is with Play, or with Play & Embellish's extra songs.
 - A line at the foot says what happened. The build's own lines are in 24bit7's console as usual, under "Phone remote".
+
+**If the page won't open.** Three things can stop a phone reaching it, all on the phone's or the PC's side:
+
+- **Chrome on the phone may need leave to reach your home network.** Newer Android asks once; if you missed it, press and hold Chrome, tap App info, then Permissions, and allow **Nearby devices** (or **Local network**).
+- **Windows' firewall may block it** without saying so. In PowerShell, run as administrator on the PC, this lets devices on your home network reach the remote's port and nothing else:
+
+  `New-NetFirewallRule -DisplayName "24bit7 Phone Remote" -Direction Inbound -Protocol TCP -LocalPort 52181 -Profile Private -Action Allow`
+
+  It applies only while Windows calls your network Private (Settings > Network & internet); on a Public network it stays shut.
+- **A VPN on the phone** can send everything away from the home network. Switch it off, or let it allow local traffic.
 
 A phone can't tell 24bit7 what it's playing itself (JRemote's "This device" or Panel's "Here"), so Track Matching from a phone works from a search or a zone's Playing Now.
 

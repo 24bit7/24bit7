@@ -74,6 +74,16 @@ def test_the_page_is_served_and_the_rest_needs_the_code(phone):
     assert status == 200 and "Speakers" in state["zones"] and state["buttons"]
 
 
+def test_saving_picks_a_button_and_a_save_button_does_it(phone):
+    """Ben, 9 Dec 2026, on his phone: with Send To on Save Playlist to JRiver a button is picked, not run, and a
+    Save button under Send To, naming what it saves, builds and saves it. Checked by hand in a browser; this holds the
+    page's part of it."""
+    _app, _remote, ask, _run, _jobs = phone
+    _status, page = ask("/", code=None)
+    assert 'id="saveGo"' in page and '"saveAs": "Save: {what}"' in page
+    assert "pick(path,b,what)" in page and "$(\"out\").value===\"save\"){pick(" in page, "save picks, never runs"
+
+
 def test_off_means_no_listener(app):
     import remote
     app.set_env(REMOTE_ON="0", REMOTE_CODE="4815", REMOTE_PORT=str(free_port()))

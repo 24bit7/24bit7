@@ -681,8 +681,18 @@ Eine Seite auf deinem Handy für die Playlists, die du in 24bit7 eingerichtet ha
 - **Playing Now**: eine Zonenliste, was dort läuft, **Stopp** und **Titel überspringen**.
 - **Seed**: **Playing Now** baut aus dem Titel, der in der Zone oben läuft, und die Buttons erscheinen in Türkis; **Suche** sucht in deiner Bibliothek nach Künstler, Titel, Album oder Playlist. Bis ein Treffer gewählt ist, sind die Buttons, die einen Seed brauchen, grau mit „erst suchen“.
 - **Deine Buttons**: bis zu sechs deiner Playlists. Das Zahnrad rechts listet jede Playlist, die in 24bit7 eingerichtet ist: Hake die sechs an, die du willst. **Spalten** (Eine oder Zwei) und **Akzentfarbe** sind auch dort. Jedes Handy behält seine eigene Wahl. Ein Titel oder Playing Now lässt jeden Button leuchten; ein Künstler alle außer Track Matching; ein Album oder eine Playlist gibt **Abspielen** und **Play & Embellish**. Radio öffnet seine Sender, und KI-Playlist fragt nach einer Beschreibung.
-- **Senden an**: eine Zone, wo die Playlist läuft wie eine vom Tab Abspielen (in einer Zone, die gerade spielt, nach dem laufenden Song), oder **Playlist in JRiver speichern**, die nirgends läuft und in Playlists > 24bit7 Recent gespeichert wird (siehe [Letzte Playlists](#sonstiges)), bereit für JRemote oder Panel.
+- **Senden an**: eine Zone, wo die Playlist läuft wie eine vom Tab Abspielen (in einer Zone, die gerade spielt, nach dem laufenden Song), oder **Playlist in JRiver speichern**, die nirgends läuft und in Playlists > 24bit7 Recent gespeichert wird (siehe [Letzte Playlists](#sonstiges)), bereit für JRemote oder Panel. Ist Playlist in JRiver speichern gewählt, wählt ein Tipp auf einen Button ihn nur aus, und ein Button **Speichern** darunter sagt, was gespeichert wird; tipp darauf, um die Playlist zu erstellen und zu speichern. Ein Album oder eine Playlist aus der Suche wird mit Abspielen so gespeichert, wie es ist, oder mit den zusätzlichen Songs von Play & Embellish.
 - Eine Zeile unten sagt, was passiert ist. Die Zeilen der Playlist selbst stehen wie immer in der Konsole von 24bit7, unter „Handy-Fernbedienung“.
+
+**Wenn die Seite nicht öffnet.** Drei Dinge können ein Handy aufhalten, alle auf der Seite des Handys oder des PCs:
+
+- **Chrome auf dem Handy braucht vielleicht die Erlaubnis, dein Heimnetz zu erreichen.** Neuere Android-Versionen fragen einmal; hast du es verpasst, halt Chrome gedrückt, tipp auf App-Info, dann Berechtigungen, und erlaub **Geräte in der Nähe** (oder **Lokales Netzwerk**).
+- **Die Windows-Firewall blockiert sie vielleicht**, ohne etwas zu sagen. In PowerShell, als Administrator auf dem PC ausgeführt, lässt diese Zeile Geräte in deinem Heimnetz an den Port der Fernbedienung und an nichts anderes:
+
+  `New-NetFirewallRule -DisplayName "24bit7 Phone Remote" -Direction Inbound -Protocol TCP -LocalPort 52181 -Profile Private -Action Allow`
+
+  Sie gilt nur, solange Windows dein Netzwerk Privat nennt (Einstellungen > Netzwerk und Internet); in einem öffentlichen Netzwerk bleibt es zu.
+- **Ein VPN auf dem Handy** kann alles am Heimnetz vorbeischicken. Schalt es aus oder lass es lokalen Verkehr erlauben.
 
 Ein Handy kann 24bit7 nicht sagen, was es selbst abspielt („This device“ in JRemote oder „Here“ in Panel), also arbeitet Track Matching vom Handy aus mit einer Suche oder mit Playing Now einer Zone.
 

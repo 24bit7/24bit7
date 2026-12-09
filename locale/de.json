@@ -2441,5 +2441,6 @@
   "Point the phone's camera at the code and tap the link, or type the address. Then Add to Home screen from the browser's menu. Home network only.": "Halt die Handykamera auf den QR-Code und tipp auf den Link, oder gib die Adresse ein. Dann im Browsermenü Zum Startbildschirm hinzufügen. Nur im Heimnetz.",
   "Typed once on each phone.": "Wird auf jedem Handy einmal eingegeben.",
   "Buttons": "Buttons",
-  "Chosen on each phone, with the cog beside Your Buttons.": "Auf jedem Handy gewählt, mit dem Zahnrad neben Deine Buttons."
+  "Chosen on each phone, with the cog beside Your Buttons.": "Auf jedem Handy gewählt, mit dem Zahnrad neben Deine Buttons.",
+  "Save: {what}": "Speichern: {what}"
 }
