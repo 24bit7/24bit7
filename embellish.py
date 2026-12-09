@@ -704,6 +704,8 @@ def play(playlist, order, report):
     session_id = engine.session_start("jriver_playlist", {"Artist": playlist.get("Artist") or "", "Name": name})
     engine.NONSTOP_CONTEXT["own_nonstop"] = _play_nonstop(playlist, report)
     engine.send_to_jriver(keys, typed=True, report=report)
+    if not engine.SAVE_ONLY:   # a plain play isn't a build for Recent Playlists; the phone's Save asked for it
+        del engine.BUILD_SENT[:]
     note_recent(playlist, "played")
     engine.session_finish(session_id, len(keys), sources="JRiver", report=report)
     engine.SAVE_NAME = name

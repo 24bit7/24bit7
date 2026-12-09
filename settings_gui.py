@@ -1542,6 +1542,12 @@ class SettingsTab(tk.Frame):
             updates["JRIVER_RESTORE"] = option_code(RESTORE_OPTIONS, self.vars["JRIVER_RESTORE"].get())
         if "DEVICES_TAB" in self.vars:
             updates["DEVICES_TAB"] = "off" if self.vars["DEVICES_TAB"].get() in ("Off", t("Off")) else "on"
+        if "RECENT_KEEP" in self.vars:   # Recent Playlists (9 Dec 2026)
+            keep = self.vars["RECENT_KEEP"].get()
+            updates["RECENT_KEEP"] = "inf" if keep == "∞" else keep
+            updates["RECENT_PREFIX"] = self.vars["RECENT_PREFIX"].get().strip()
+            for key in ("RECENT_EVERY", "RECENT_DATE", "RECENT_TIME", "RECENT_SEED"):
+                updates[key] = "1" if self.vars[key].get() else "0"
         updates["CACHE_KEEP"] = option_code(CACHE_KEEP_OPTIONS, self.vars["CACHE_KEEP"].get())
         updates["CACHE_DAYS"] = None   # replaced by Keep Cache For
         updates["CREDITS_SCOPE"] = option_code(CREDITS_SCOPE_OPTIONS, self.vars["CREDITS_SCOPE"].get())
@@ -7140,6 +7146,8 @@ class SettingsTab(tk.Frame):
                           "by USB doesn't bring it up; Save's Copy Tracks To still works. Add a Device opens the "
                           "tab, where you can add a phone over WiFi.")).pack(side="left", padx=(8, 0))
 
+        self._build_recent(tab)
+        self._build_phone_remote(tab)
         self._build_additional_outputs(tab)
 
         # --- Zones: which JRiver zones appear in the Play tab's Zone and Output lists ---
@@ -8476,6 +8484,157 @@ class SettingsTab(tk.Frame):
         self.clipboard_clear()
         self.clipboard_append(line)
         self._mr_calib_status.config(text=t("Copied: {line}", line=line), fg=PALETTE["help_fg"])
+
+    def _build_recent(self, tab):
+        """
+        Recent Playlists (sprint item 9, as drawn 9 Dec 2026): builds saved in JRiver's "24bit7 Recent" folder, the
+        last so many kept, so JRemote or Panel on a phone can play them. Not in Profiles.
+        """
+        import recent
+        box = section(tab, t("Recent Playlists"),
+                      t("Builds saved as JRiver playlists in a folder of their own, Playlists > {folder}, so JRemote "
+                        "or Panel on a phone can play them. 24bit7 only deletes what it saved there itself: move one "
+                        "out of the folder and it's yours to keep.", folder=recent.FOLDER))
+        env = lambda key: self.env.get(key, recent.DEFAULTS[key])
+        on = lambda key: str(env(key)).strip().lower() in ("1", "true", "yes", "on")
+
+        tk.Label(box, text=t("Keep the Last"), anchor="w").grid(row=0, column=0, sticky="w", pady=4)
+        cell = tk.Frame(box)
+        cell.grid(row=0, column=1, sticky="w", padx=(12, 0), pady=4)
+        keep = str(env("RECENT_KEEP")).strip().lower()
+        self.vars["RECENT_KEEP"] = tk.StringVar(value="∞" if keep == "inf" else
+                                                (keep if keep in recent.KEEP_CHOICES else "12"))
+        keep_cb = TCombobox(cell, textvariable=self.vars["RECENT_KEEP"], state="readonly", width=4,
+                            values=[c if c != "inf" else "∞" for c in recent.KEEP_CHOICES])
+        keep_cb.pack(side="left")
+        keep_cb.bind("<<ComboboxSelected>>", lambda e: (keep_cb.selection_clear(), self._save()))
+        help_mark(cell, t("How many of 24bit7's playlists the folder holds, whoever saved them. When there are more, "
+                          "the oldest goes. ∞ never deletes any: you tidy up in JRiver.")).pack(side="left",
+                                                                                               padx=(8, 0))
+
+        tk.Label(box, text=t("Save Every Build"), anchor="w").grid(row=1, column=0, sticky="w", pady=4)
+        cell = tk.Frame(box)
+        cell.grid(row=1, column=1, sticky="w", padx=(12, 0), pady=4)
+        self.vars["RECENT_EVERY"] = tk.BooleanVar(value=on("RECENT_EVERY"))
+        ttk.Checkbutton(cell, text=t("Here too, as each one finishes"), variable=self.vars["RECENT_EVERY"],
+                        command=self._save).pack(side="left")
+        help_mark(cell, t("Off to start. On, every build that plays in a JRiver zone is saved here as it finishes, "
+                          "voice builds included; not Review, YouTube or Tidal, or each round of Non-stop. The phone "
+                          "remote's Save Playlist to JRiver always lands here.")).pack(side="left", padx=(8, 0))
+
+        tk.Label(box, text=t("Name Starts With"), anchor="w").grid(row=2, column=0, sticky="w", pady=4)
+        cell = tk.Frame(box)
+        cell.grid(row=2, column=1, sticky="w", padx=(12, 0), pady=4)
+        self.vars["RECENT_PREFIX"] = tk.StringVar(value=env("RECENT_PREFIX"))
+        tk.Entry(cell, textvariable=self.vars["RECENT_PREFIX"], width=16).pack(side="left")
+        help_mark(cell, t("Yours to change, or leave empty. With nothing in it and nothing ticked below, every build "
+                          "is called 24bit7, so each one replaces the last.")).pack(side="left", padx=(8, 0))
+
+        tk.Label(box, text=t("Then"), anchor="w").grid(row=3, column=0, sticky="w", pady=4)
+        cell = tk.Frame(box)
+        cell.grid(row=3, column=1, sticky="w", padx=(12, 0), pady=4)
+        for key, label in (("RECENT_DATE", N_("Date")), ("RECENT_TIME", N_("Time")), ("RECENT_SEED", N_("Seed"))):
+            self.vars[key] = tk.BooleanVar(value=on(key))
+            ttk.Checkbutton(cell, text=t(label), variable=self.vars[key],
+                            command=self._recent_changed).pack(side="left", padx=(0, 12))
+        self.recent_example = tk.Label(box, text="", fg=PALETTE["help_fg"], font=HELP_FONT, anchor="w")
+        self.recent_example.grid(row=4, column=1, sticky="w", padx=(12, 0))
+        self.vars["RECENT_PREFIX"].trace_add("write", lambda *_: self._recent_changed())
+        self._recent_example()
+
+    def _build_phone_remote(self, tab):
+        """
+        Phone Remote (sprint item 10, as drawn 9 Dec 2026): On or Off, the address with a QR code of it, and the code
+        typed once on each phone. The buttons are picked on each phone, so there's nothing else to set here.
+        """
+        box = section(tab, t("Phone Remote"),
+                      t("A page on your phone, on the home WiFi: what's playing, Stop and Skip Track, a search of "
+                        "your library, up to six of your playlists, and Send To a zone or Save Playlist to JRiver. "
+                        "Scan the code with the phone's camera, type the code once, then Add to Home screen from the "
+                        "browser's menu. It only answers on the home network, and only while 24bit7 is running. The "
+                        "first time it's switched on, Windows may ask whether 24bit7 may use the network: allow it "
+                        "on private networks."))
+        self._remote_box = box
+        tk.Label(box, text=t("Phone Remote"), anchor="w").grid(row=0, column=0, sticky="w", pady=4)
+        cell = tk.Frame(box)
+        cell.grid(row=0, column=1, sticky="w", padx=(12, 0), pady=4)
+        on = str(self.env.get("REMOTE_ON", "0")).strip().lower() in ("1", "true", "yes", "on")
+        self.vars["REMOTE_ON"] = tk.StringVar(value=N_("On") if on else N_("Off"))
+        remote_cb = TCombobox(cell, textvariable=self.vars["REMOTE_ON"], values=[N_("On"), N_("Off")],
+                              state="readonly", width=8)
+        remote_cb.pack(side="left")
+        remote_cb.bind("<<ComboboxSelected>>", lambda e: (remote_cb.selection_clear(), self._remote_changed()))
+        self._remote_rows = tk.Frame(box)
+        self._remote_rows.grid(row=1, column=0, columnspan=3, sticky="w")
+        self._remote_draw()
+
+    def _remote_draw(self):
+        """The address, its QR code and the code, while the remote is on."""
+        import remote
+        for w in self._remote_rows.winfo_children():
+            w.destroy()
+        if self.vars["REMOTE_ON"].get() not in ("On", t("On")):
+            return
+        rows = self._remote_rows
+        tk.Label(rows, text=t("Address"), anchor="nw").grid(row=0, column=0, sticky="nw", pady=4)
+        cell = tk.Frame(rows)
+        cell.grid(row=0, column=1, sticky="w", padx=(12, 0), pady=4)
+        url = remote.address()
+        self._remote_qr = None
+        try:
+            import base64
+            import io
+            import segno
+            buf = io.BytesIO()
+            segno.make(url, error="m").save(buf, kind="png", scale=scaled(self, 4), border=2)
+            self._remote_qr = tk.PhotoImage(data=base64.b64encode(buf.getvalue()))
+            tk.Label(cell, image=self._remote_qr, bd=0).pack(side="left", anchor="n")
+        except Exception as e:   # no QR: the address alone still works
+            engine.debug(f"Phone Remote: no QR code ({e})")
+        words = tk.Frame(cell)
+        words.pack(side="left", anchor="n", padx=(12, 0))
+        shown = tk.Entry(words, width=len(url) + 2, relief="flat")
+        shown.insert(0, url)
+        shown.config(state="readonly")
+        shown.pack(anchor="w")
+        tk.Label(words, text=t("Point the phone's camera at the code and tap the link, or type the address. Then "
+                               "Add to Home screen from the browser's menu. Home network only."),
+                 fg=PALETTE["help_fg"], font=HELP_FONT, justify="left", wraplength=scaled(self, 300)).pack(
+            anchor="w", pady=(6, 0))
+        tk.Label(rows, text=t("Code"), anchor="w").grid(row=1, column=0, sticky="w", pady=4)
+        cell = tk.Frame(rows)
+        cell.grid(row=1, column=1, sticky="w", padx=(12, 0), pady=4)
+        tk.Label(cell, text=" ".join(remote.code()), font=("Segoe UI", 12, "bold")).pack(side="left")
+        tk.Label(cell, text=t("Typed once on each phone."), fg=PALETTE["help_fg"], font=HELP_FONT).pack(
+            side="left", padx=(12, 0))
+        tk.Label(rows, text=t("Buttons"), anchor="w").grid(row=2, column=0, sticky="w", pady=4)
+        tk.Label(rows, text=t("Chosen on each phone, with the cog beside Your Buttons."), fg=PALETTE["help_fg"],
+                 font=HELP_FONT).grid(row=2, column=1, sticky="w", padx=(12, 0), pady=4)
+
+    def _remote_changed(self):
+        """Switched on or off: a code made the first time, saved, and the listener started or stopped."""
+        import remote
+        on = self.vars["REMOTE_ON"].get() in ("On", t("On"))
+        updates = {"REMOTE_ON": "1" if on else "0"}
+        if on and not remote.code():
+            updates["REMOTE_CODE"] = remote.new_code()
+        write_env(updates)
+        os.environ.update(updates)
+        line = remote.restart()
+        if line:
+            messagebox.showwarning(t("Phone Remote"), line, parent=self)
+        self._remote_draw()
+
+    def _recent_example(self):
+        import recent
+        v = self.vars
+        name = recent.name_for("Air", prefix=v["RECENT_PREFIX"].get(), date=v["RECENT_DATE"].get(),
+                               clock=v["RECENT_TIME"].get(), with_seed=v["RECENT_SEED"].get())
+        self.recent_example.config(text=t("A build from Air would be called: {name}", name=name))
+
+    def _recent_changed(self):
+        self._recent_example()
+        self._save()
 
     def _build_additional_outputs(self, tab):
         """

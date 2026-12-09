@@ -1187,6 +1187,9 @@ def multiroom_settings():
             "resume": MULTIROOM_RESUME, "dac": MULTIROOM_DAC, "env": ENV_FILE}
 
 
+PHONE_ROOMS = None   # a phone remote build: "multiroom" when its Send To is Multiroom, else "single"
+
+
 def _multiroom_sent(zone):
     """
     A playlist has gone to zone: if that's the leader with Output on Multiroom, the Speakers follow. Not for a
@@ -1196,7 +1199,9 @@ def _multiroom_sent(zone):
     """
     if VOICE_BUILD or NONSTOP_APPEND:
         return
-    if MULTIROOM_HOOK is not None and OUTPUT_TARGET == "multiroom" and zone == zone_id(MULTIROOM_LEADER):
+    # the phone remote's Send To says for itself, whatever the Play tab's Output is (9 Dec 2026)
+    wanted = OUTPUT_TARGET == "multiroom" if PHONE_ROOMS is None else PHONE_ROOMS == "multiroom"
+    if MULTIROOM_HOOK is not None and wanted and zone == zone_id(MULTIROOM_LEADER):
         try:
             MULTIROOM_HOOK()
         except Exception as e:
@@ -6306,6 +6311,21 @@ CANCEL_CHECK = None      # set by voice.py: returns True once a newer command ha
 CANCEL_REQUESTED = threading.Event()   # set by the console's Cancel while a build runs
 SENT_ANY = False         # this build has sent tracks to JRiver or YouTube (for the Cancelled line)
 SAVE_NAME = None         # Save Playlist's name for this build, where the build knows better (embellish.py)
+BUILD_SENT = []          # the tracks this build sent to a JRiver zone, in order (Recent Playlists, 9 Dec 2026)
+SAVE_ONLY = False        # the phone remote's Save Playlist to JRiver: the build plays nowhere, its tracks are kept
+                         # in BUILD_SENT for recent.save (sprint item 10)
+
+
+def note_sent(keys):
+    """Adds a build's tracks to BUILD_SENT, each once. Non-stop's rounds aren't the build, so they're left out."""
+    if NONSTOP_APPEND:
+        return
+    have = set(BUILD_SENT)
+    for k in keys:
+        k = str(k)
+        if k and k not in have:
+            BUILD_SENT.append(k)
+            have.add(k)
 
 
 def save_name():
@@ -6503,6 +6523,15 @@ def send_to_jriver(keys, typed=False, seed_info=None, report=print, zone_name=No
     """
     global LAST_OUTPUT
     check_cancelled()
+    if SAVE_ONLY:   # the phone's Save Playlist to JRiver: nothing plays, the tracks are kept for recent.save
+        keys = drop_long_closers([str(k) for k in keys], keep=[str((seed_info or {}).get("FileKey") or "")],
+                                 report=report, group=closer_group)
+        if COMBINE_TRACE is not None:
+            seen = {k for _, ks in COMBINE_TRACE for k in ks}
+            keys = [k for k in keys if k not in seen]
+            COMBINE_TRACE.append((COMBINE_INDEX, keys))
+        note_sent(keys)
+        return
     if COMBINE_TRACE is not None and output_streaming() and not zone_name and not append:
         # a mix goes to YouTube or Tidal once, woven, when every config has built (combine_finish)
         seen = {k for _, ks in COMBINE_TRACE for k in ks}
@@ -6572,12 +6601,14 @@ def send_to_jriver(keys, typed=False, seed_info=None, report=print, zone_name=No
                 return
             line, merged = top_up_merge(keys, zone, more=append)
             report("  " + line)
+            note_sent(keys)
             # the whole queue counts as sent, so Non-stop follows on from it and repeats none of it
             nonstop_record(zone, [r.get("Key") for r in playing_now_rows(zone)] or merged, append)
             return
         if not append:
             report("  " + t("Top-Up: {zone} was stopped, so the playlist plays as usual.", zone=zone_label(zone)))
     nonstop_record(zone, keys, append)
+    note_sent(keys)
     if append:
         if keys:
             queue_tracks(keys, zone)
@@ -7093,8 +7124,9 @@ class FastStart:
 
     def __init__(self, seed_info=None, report=print, enabled=True):
         self.report, self.key, self.zone = report, None, None
-        if not enabled or REVIEW_MODE or output_streaming() or (seed_info and not seed_info.get("Typed")):
-            return   # YouTube or Tidal output, or a now-playing seed (music is already playing)
+        if (not enabled or REVIEW_MODE or SAVE_ONLY or output_streaming()
+                or (seed_info and not seed_info.get("Typed"))):
+            return   # YouTube or Tidal output, a build that plays nowhere, or a now-playing seed (already playing)
         zone = output_zone(seed_info, None, lambda *_: None)
         if zone is not None and zone_is_free(zone):
             self.zone = zone
@@ -7137,6 +7169,7 @@ class FastStart:
         if COMBINE_TRACE is not None:   # a mix: the track that started counts as its config's first
             COMBINE_TRACE.append((COMBINE_INDEX, [str(key)]))
         self.key = str(key)
+        note_sent([self.key])
         globals()["LAST_OUTPUT"] = zone_label(self.zone)
         globals()["LAST_OUTPUT_ID"] = self.zone
         debug(f"Fast start: the first track is playing in {zone_label(self.zone)} while the rest is found")

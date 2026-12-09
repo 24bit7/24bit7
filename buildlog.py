@@ -134,6 +134,8 @@ def record_job(origin, text):
         if kind == "voice":
             row["tab"] = origin.get("device") or "unknown device"
             row["from_label"] = device_name(row["tab"])
+        elif kind == "phone":   # the phone remote (9 Dec 2026)
+            row["from_label"] = N_("Phone Remote")
         elif kind == "shortcut":
             row["from_label"] = N_("Shortcut")
         elif kind == "nonstop":

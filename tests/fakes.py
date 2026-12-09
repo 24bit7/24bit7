@@ -319,9 +319,17 @@ class FakeJRiver:
             if old is not None and params.get("CreateMode") == "Overwrite":
                 old["keys"], pid = [], old["ID"]
             else:
-                pid = str(300 + len(self.playlists))
+                # never an id in use, now playlists can be deleted (9 Dec 2026)
+                pid = str(max([300 + len(self.playlists)] + [int(p["ID"]) + 1 for p in self.playlists
+                                                              if str(p["ID"]).isdigit() and int(p["ID"]) >= 300]))
                 self.add_playlist(pid, name.split("\\")[-1], name, "Playlist", [])
             return Resp(text=_response({"PlaylistID": pid}))
+        if path == "Playlist/Delete":   # as on a real JRiver (9 Dec 2026): by ID, a playlist or a folder
+            pid = str(params.get("Playlist"))
+            before = len(self.playlists)
+            self.playlists = [p for p in self.playlists if p["ID"] != pid]
+            return Resp(text=_response({}, "OK" if len(self.playlists) < before else "Failure"),
+                        status=200 if len(self.playlists) < before else 500)
         if path == "Playlist/AddFile":
             return Resp(status=500, text="")   # as on a real JRiver: AddFiles is the one that works
         if path == "Playlist/AddFiles":

@@ -4726,6 +4726,8 @@ class PlayTab(tk.Frame):
             self._job_cancelled = False
             engine.LAST_NO_MATCH = False
             engine.SENT_ANY = False
+            engine.BUILD_SENT = []
+            self._job_session = engine.CURRENT_SESSION   # Recent Playlists names a build by its own seed
             engine.MIX_ROWS, engine.MIX_KEEP, engine.MIX_FAST_KEY, engine.MIX_NOTED = rows, set(), None, False
             engine.REVIEW_MODE = review
             engine.TOP_UP = top_up
@@ -4763,6 +4765,21 @@ class PlayTab(tk.Frame):
                 self.root.after(0, self._job_done)
 
         threading.Thread(target=worker, daemon=True).start()
+
+    def _save_recent(self):
+        """
+        Save Every Build (Settings > Other > Recent Playlists): a build that went to a JRiver zone is saved in
+        JRiver's "24bit7 Recent" folder as it finishes, voice builds included; not a Review build, a cancelled one,
+        YouTube or Tidal, a plain album or playlist play, or a Non-stop round (none of which note their tracks).
+        """
+        import recent
+        keys = list(engine.BUILD_SENT)
+        if (not recent.every_build() or not keys or getattr(self, "_job_cancelled", False)
+                or getattr(self, "_job_review", False) or not engine.SENT_ANY or not engine.LAST_OUTPUT_ID
+                or engine.LAST_OUTPUT in ("YouTube", "Tidal")):
+            return
+        seed = recent.seed_name(before=getattr(self, "_job_session", None))
+        threading.Thread(target=lambda: recent.save(keys, seed, report=self.log_queue.put), daemon=True).start()
 
     def _job_done(self):
         try:   # everything the build wrote, then keep it for the console's Log
@@ -4804,6 +4821,7 @@ class PlayTab(tk.Frame):
         pending = getattr(self, "_radio_pending", None)
         if pending is not None:   # Re-analyse or a new count, asked for while the build ran
             self.after(100, lambda: self.on_radio_analyse(pending))
+        self._save_recent()
         if (getattr(self, "_job_origin", None) is None and not getattr(self, "_job_review", False)
                 and engine.SENT_ANY and engine.LAST_OUTPUT_ID and engine.LAST_OUTPUT not in ("YouTube", "Tidal")):
             try:
@@ -5175,6 +5193,8 @@ def main():
                            stop=play.multiroom.stop, running=play.multiroom.running,
                            leave=play.multiroom.leave, following=lambda: play.multiroom.wanted)
     voice.restart()
+    import remote   # the phone remote (Settings > Other > Phone Remote), on the home network while it's on
+    remote.restart(report=play.report)
     # Keyboard shortcuts (Settings > Other): queued on the Play tab like voice commands
     hotkeys.attach(lambda job, heading, origin=None: play.voice_jobs.put((job, heading, origin)),
                    busy=lambda: play.running or not play.voice_jobs.empty(), note=play.report)
