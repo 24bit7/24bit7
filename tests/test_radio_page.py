@@ -127,9 +127,11 @@ def test_a_change_on_one_radios_page_changes_every_radio(app, ui):
     assert not ui.errors, ui.errors[0]
 
 
-def test_stations_rename_split_and_count(app, ui, lowered):
+def test_stations_rename_split_and_count(app, ui, lowered, monkeypatch):
+    import fakes
     radio = lowered
-    play_counts(app, EVERYONE)
+    monkeypatch.delitem(fakes.TAGS, "the kinks")   # no genres, so their own Genre tag makes a third station, as in
+    play_counts(app, EVERYONE)                     # test_radio_stations (until 1.47.3 "Kinks, The" got none by a fault)
     radio.set_row(count=3)
     radio.analyse(app.Lines())
     made_radio()
