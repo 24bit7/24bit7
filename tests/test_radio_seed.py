@@ -29,7 +29,10 @@ def test_each_radio_row_names_the_pillar_that_led_to_it(app, radio):
     others = [(a, s) for a, s in rows if a not in pillars]
     assert own and all(a == s for a, s in own), "a pillar's own song has the pillar itself"
     assert others and all(a != s for a, s in others), "an agreeing artist has the pillar that named it"
-    assert "," not in "".join(s for _a, s in others), "just the first pillar"
+    # Just the first pillar, never a list of them. A pillar's own name may hold a comma ("Kinks, The"), so the
+    # check is that each seed is one pillar's name exactly, not that it has no comma (1.48.0's build, 9 Dec 2026).
+    assert all(s in pillars and not any(s.startswith(p + ", ") for p in pillars) for _a, s in others), \
+        "just the first pillar"
 
 
 def test_missing_artists_and_found_by_read_the_pillar(app):
