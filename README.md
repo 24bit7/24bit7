@@ -309,6 +309,11 @@ All settings live in a `.env` file next to the app. The Settings tab is the inte
 
 ---
 
+## What's new in 1.48.0
+
+- **The Phone Remote**, under Settings > Other: a page on your phone, on the home WiFi, with what's playing, Stop and Skip Track, a search of your library, up to six of your playlists and Send To any zone. Scan the QR code, type the code once, add it to the home screen.
+- **Recent Playlists**, under Settings > Other: builds kept as JRiver playlists in Playlists > 24bit7 Recent, the last one to twelve or all, so JRemote or Panel on a phone can play them. Save Every Build keeps each one as it finishes; the remote's Save Playlist to JRiver builds without playing.
+
 ## What's new in 1.47.0
 
 - **Same Genre**, a new filter for Artist Matching and Track Matching: only songs in the seed track's genre, read from your own Genre tags, song by song. Or the seed's genre and its **Genre Families**, so Trip-Hop can bring Downtempo and Lounge with it.
