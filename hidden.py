@@ -20,7 +20,8 @@ Down's "Aerials" is 3:55 with its hidden track making 6:11) and every long prog 
     follow.
   - Only 24bit7's own playlists: an album, song or playlist asked for by name plays in full (forget_zone).
   - A closer Windows can't decode (DSD, APE, WavPack) or whose file can't be reached is left out, as every long
-    closer was before, with a console line saying why (Ben).
+    closer was before, with a console line saying why (Ben). The decode script, multiroom\decode_media.ps1, has
+    to be in the packaged app (build.bat's --add-data): up to 1.48.1 it wasn't, and every scan there failed.
   - While 24bit7 is closed nothing sends Next, so the hidden track plays.
 
 Files are never written to: Ben asked about splitting them, and Mags argued against it (13 Nov 2026).
@@ -64,7 +65,25 @@ def _table():
     con = engine.db()
     con.execute("CREATE TABLE IF NOT EXISTS hidden_tracks (key TEXT PRIMARY KEY, seconds REAL, state TEXT, "
                 "cut REAL, why TEXT, checked_at REAL)")
+    _recheck_once(con)
     return con
+
+
+RECHECK = "hidden_tracks_recheck_1.48.2"
+
+
+def _recheck_once(con):
+    """Up to 1.48.1 the packaged app had no decode script, so every closer it scanned was marked as one Windows
+    couldn't decode (Ben's Purple Rain and Aerials, 11 Dec 2026). Those verdicts are forgotten once, to be
+    scanned again; a file that really can't be read or reached is marked again on its next scan."""
+    try:
+        if con.execute("SELECT 1 FROM meta WHERE key=?", (RECHECK,)).fetchone():
+            return
+        con.execute("DELETE FROM hidden_tracks WHERE state='unreadable'")
+        con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (RECHECK, "1"))
+        con.commit()
+    except Exception as e:
+        engine.debug(f"Hidden Tracks: the one-off recheck didn't run: {e}")
 
 
 def known(key):

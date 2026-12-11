@@ -48,7 +48,7 @@ echo Backed up settings and history to %BK%
 rem --- 2. Build. No key is packed in (2 Dec 2026: Last.fm's API needs Pro, so a release carries no key of Ben's) ---
 if exist "builtin_keys.py" del "builtin_keys.py"
 python -m pip install --upgrade pyinstaller
-python -m PyInstaller --noconfirm --clean --windowed --name 24bit7 --icon 24bit7.ico --collect-data ytmusicapi --add-data "24bit7.ico;." --add-data "locale;locale" --add-data "update.ps1;." --hidden-import pystray._win32 gui.pyw
+python -m PyInstaller --noconfirm --clean --windowed --name 24bit7 --icon 24bit7.ico --collect-data ytmusicapi --add-data "24bit7.ico;." --add-data "locale;locale" --add-data "update.ps1;." --add-data "multiroom\decode_media.ps1;multiroom" --hidden-import pystray._win32 gui.pyw
 set BUILT=%errorlevel%
 if not "%BUILT%"=="0" (
     echo.

@@ -119,3 +119,21 @@ def test_window_tests_are_labelled():
         assert f"tests/{name}" in windows and f"tests/{name}" not in quick, name
     for name in ("test_engine.py", "test_tidal_output.py", "test_build_bat.py", "test_name_rules.py"):
         assert f"tests/{name}" in quick and f"tests/{name}" not in windows, name
+
+
+def test_every_powershell_script_the_app_runs_goes_in_the_package():
+    """Up to 1.48.1 multiroom\\decode_media.ps1 was left out, so Hidden Tracks failed on every closer (11 Dec 2026)."""
+    import subprocess
+    repo = os.path.dirname(BAT)
+    named = subprocess.run(["git", "grep", "-ohE", r'"[A-Za-z0-9_]+\.ps1"', "--", "*.py", "*.pyw", ":!tests"],
+                           cwd=repo, capture_output=True, text=True).stdout
+    scripts = {s.strip('"') for s in named.split()}
+    assert {"update.ps1", "decode_media.ps1"} <= scripts
+    added = re.findall(r'--add-data "([^";]+);([^"]*)"', open(BAT, encoding="utf-8").read())
+    for script in scripts:
+        found = [(src, dest) for src, dest in added if os.path.basename(src.replace("\\", "/")) == script]
+        assert found, f"{script} isn't in the package"
+        src, dest = found[0]
+        assert os.path.isfile(os.path.join(repo, src)), src
+        assert dest.replace("\\", "/") == (os.path.dirname(src.replace("\\", "/")) or "."), \
+            f"{script} goes beside the code that runs it"

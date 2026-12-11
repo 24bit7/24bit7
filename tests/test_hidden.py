@@ -142,6 +142,16 @@ def test_a_file_windows_cant_decode_is_left_out_with_a_reason(app, hidden, monke
     assert hidden.leave_out(key) == "Windows couldn't decode its file"
 
 
+def test_closers_marked_unreadable_before_1_48_2_are_scanned_again_once(app, hidden):
+    """Up to 1.48.1 the packaged app couldn't decode anything, so its "unreadable" verdicts are forgotten once."""
+    key = _echoes(app)
+    hidden._keep(key, float(app.jriver.by_key[key]["Duration"]), "unreadable", why="Windows couldn't decode its file")
+    hidden.engine.db().execute("DELETE FROM meta WHERE key=?", (hidden.RECHECK,))
+    assert hidden.known(key) is None, "forgotten, so it's scanned again"
+    hidden._keep(key, float(app.jriver.by_key[key]["Duration"]), "unreadable", why="its file couldn't be reached")
+    assert hidden.leave_out(key) == "its file couldn't be reached", "only once: a new verdict stands"
+
+
 def test_dsd_ape_and_wavpack_are_left_out_without_a_scan(app, hidden, monkeypatch):
     import library
     key = _echoes(app)
