@@ -20,7 +20,7 @@ Down's "Aerials" is 3:55 with its hidden track making 6:11) and every long prog 
     follow.
   - Only 24bit7's own playlists: an album, song or playlist asked for by name plays in full (forget_zone).
   - A closer Windows can't decode (DSD, APE, WavPack) or whose file can't be reached is left out, as every long
-    closer was before, with a console line saying why (Ben). The decode script, multiroom\decode_media.ps1, has
+    closer was before, with a console line saying why (Ben). The decode script, multiroom/decode_media.ps1, has
     to be in the packaged app (build.bat's --add-data): up to 1.48.1 it wasn't, and every scan there failed.
   - While 24bit7 is closed nothing sends Next, so the hidden track plays.
 

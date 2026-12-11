@@ -9,7 +9,7 @@ import os
 import subprocess
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DASH = "—"
+DASH = "\u2014"   # as an escape, so this file doesn't find itself
 TEXT = {".py", ".pyw", ".md", ".json", ".txt", ".ps1", ".bat", ".yml", ".yaml", ".html", ".css", ".js",
         ".kt", ".kts", ".xml", ".properties", ".spec", ".gitignore", ".cfg", ".ini", ".toml"}
 SKIP_DIRS = {".git", "dist", "build", "__pycache__", "node_modules", ".claude"}
